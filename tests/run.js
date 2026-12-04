@@ -3,6 +3,7 @@
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
 import * as api from "../js/api.js";
+import { roleNote } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
 import { filterEntries, normalizeSort, sortEntries, toggleSort } from "../js/listing.js";
@@ -100,6 +101,13 @@ test("formatBytes：跟服務的 rules.format_bytes 逐字相同", () => {
     [2048 * 1024 ** 4, "2048 TB"],
   ];
   for (const [count, expected] of cases) eq(format.formatBytes(count), expected, String(count));
+});
+
+test("roleNote：檢視、編輯；可以編輯的公開連結另外寫資料夾的上限", () => {
+  eq(roleNote("viewer"), "你可以檢視與下載這裡的檔案。");
+  eq(roleNote("editor"), "你可以上傳、覆蓋、刪除這裡的檔案。");
+  eq(roleNote("editor", { limit: 1024 ** 3, used: 1536 * 1024 }), "你可以上傳、覆蓋、刪除這裡的檔案。這個資料夾最多放 1.0 GB，已經用了 1.5 MB（刪掉的檔案也算在內）。");
+  eq(roleNote("editor", { limit: null, used: 0 }), "你可以上傳、覆蓋、刪除這裡的檔案。", "上限壞掉時不寫");
 });
 
 test("formatBytes：不是數字、負數、無限大時是空的", () => {

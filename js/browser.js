@@ -49,6 +49,14 @@ function spaceInfo(space) {
   return ctx.spaces().find((item) => item.id === space) || null;
 }
 
+/** 不是擁有者時，清單上方的說明。可以編輯的公開連結另外說資料夾的上限（服務算的，刪掉的檔案在垃圾桶清掉之前也算）。 */
+export function roleNote(role, quota) {
+  if (role !== "editor") return "你可以檢視與下載這裡的檔案。";
+  const base = "你可以上傳、覆蓋、刪除這裡的檔案。";
+  if (!quota || !Number.isFinite(quota.limit)) return base;
+  return `${base}這個資料夾最多放 ${formatBytes(quota.limit)}，已經用了 ${formatBytes(quota.used)}（刪掉的檔案也算在內）。`;
+}
+
 function canWrite(role) {
   return role === "owner" || role === "editor";
 }
@@ -241,7 +249,7 @@ function renderFolder(space, path, listing, filter) {
     "section",
     { class: "browser" },
     h("div", { class: "toolbar" }, crumbsFor(space, path), actions),
-    role !== "owner" ? h("p", { class: "role-note" }, icon(role === "editor" ? "edit" : "eye"), h("span", { text: role === "editor" ? "你可以上傳、覆蓋、刪除這裡的檔案。" : "你可以檢視與下載這裡的檔案。" })) : null,
+    role !== "owner" ? h("p", { class: "role-note" }, icon(role === "editor" ? "edit" : "eye"), h("span", { text: roleNote(role, listing.quota) })) : null,
     h("div", { class: "list" }, head, rows),
     overlay,
     fileInput,

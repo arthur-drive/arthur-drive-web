@@ -9,7 +9,7 @@
     style-src 的 'unsafe-inline'：Google 的登入按鈕會直接設定元素的 style，不允許的話按鈕會變形。
     程式（script-src）不開放 inline，頁面也不用 innerHTML，檔名不會被當成網頁的一部分。
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self' https://*.ts.net http://localhost:* http://127.0.0.1:* https://accounts.google.com/gsi/; frame-src blob: https://accounts.google.com/gsi/ https://*.ts.net http://localhost:* http://127.0.0.1:*; object-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self' https://arthur-drive.tail8461b4.ts.net https://accounts.google.com/gsi/; frame-src blob: https://accounts.google.com/gsi/ https://arthur-drive.tail8461b4.ts.net; object-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#1d2a47">

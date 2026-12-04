@@ -2,7 +2,7 @@
 
 ## arthur-drive-web — 阿舍雲網頁
 
-阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；擁有者另外可以建資料夾、改名、移動、刪除，被分享的人看到「與我共用」，拿到公開連結的人不用登入就能看與下載。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
+阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；擁有者另外可以建資料夾、改名、移動、刪除，被分享的人看到「與我共用」，拿到公開連結的人不用登入就能看與下載（擁有者把資料夾的連結設成「編輯」時，還能上傳與刪除，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
 
 - **[專案報告](#專案報告)**：為什麼放在 GitHub Pages、登入怎麼做、離線與上傳下載的設計、安全上的取捨，以及已知限制。
 - **[架設 SOP](#架設-sop)**：設定公開入口的網址、在自己電腦上測試、跑測試、放上 GitHub Pages。
@@ -72,7 +72,7 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 
 ### 安全上的取捨
 
-- `index.html` 用 `Content-Security-Policy` 限制只能載入自己的程式與 Google 登入元件、只能連到 `*.ts.net`、Google 登入元件與本機測試用的 localhost。程式不開放 inline；樣式為了 Google 登入元件開了 `'unsafe-inline'`。
+- `index.html` 用 `Content-Security-Policy` 限制只能載入自己的程式與 Google 登入元件、只能連到 `config.js` 裡的那一個公開入口網址與 Google 登入元件（不開放整個 `*.ts.net` 與 localhost：網頁萬一被注入程式，資料也送不到別人的 Funnel）。程式不開放 inline；樣式為了 Google 登入元件開了 `'unsafe-inline'`。
 - 所有畫面都用 DOM 一個一個元素建，不用 `innerHTML`：檔名與資料夾名稱永遠被當成文字，不會被當成網頁的一部分。原生的 `append` 會把陣列與 `null` 變成字串，所以統一用 `appendChildren`。
 - 不用 cookie：服務也不收 cookie，別的網站沒辦法借你的瀏覽器替你發請求。
 - 程式載入失敗（例如很舊的瀏覽器不支援 ES module）時，頁面上先放好的說明會留著，不會只剩一片空白。
@@ -96,7 +96,7 @@ arthur-drive-web/
 ├─ css/style.css       外觀（手機與電腦共用）
 ├─ img/                favicon 與加到主畫面用的圖示（由阿舍雲管理的 make_icon.ps1 產生）
 ├─ js/
-│  ├─ config.js        公開入口的網址（API_BASE）：上線前要改的只有這一個
+│  ├─ config.js        公開入口的網址（API_BASE）：上線前要改這裡與 index.html 的 CSP
 │  ├─ app.js           啟動、網址與畫面切換、帳號選單、登出
 │  ├─ auth.js          Google 登入元件、換登入憑證、重新登入
 │  ├─ api.js           所有請求的包裝：逾時、401 重新登入後重送、錯誤分類
@@ -139,7 +139,7 @@ arthur-drive-web/
 export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 ```
 
-最後不要加斜線。不是 `*.ts.net` 的網址（例如自己的網域）的話，`index.html` 裡 `Content-Security-Policy` 的 `connect-src` 與 `frame-src` 也要加上那個網址，否則瀏覽器會擋下連線。
+最後不要加斜線。`index.html` 裡 `Content-Security-Policy` 的 `connect-src` 與 `frame-src` 也要換成同一個網址（取代裡面原本的 `https://arthur-drive.tail8461b4.ts.net`），否則瀏覽器會擋下連線。CSP 刻意只允許這一個主機，不開放整個 `*.ts.net`：網頁萬一被注入程式，登入憑證與檔案也送不到別人的 Funnel。
 
 ## Part C. 在自己電腦上測試
 
@@ -175,7 +175,7 @@ export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 
 ## arthur-drive-web — The arthur-drive Web App
 
-The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; the owner can also create folders, rename, move and delete, people you share with see "Shared with me", and anyone holding a public link can view and download without signing in. All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
+The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; the owner can also create folders, rename, move and delete, people you share with see "Shared with me", and anyone holding a public link can view and download without signing in (when the owner sets a folder's link to "edit", they can also upload and delete, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
 
 - **[Project Report](#project-report)**: why it lives on GitHub Pages, how sign-in works, the design of offline handling, uploads and downloads, the security trade-offs, and the known limitations.
 - **[Setup Guide](#setup-guide)**: setting the public entrance address, testing on your own PC, running the tests, publishing on GitHub Pages.
@@ -245,7 +245,7 @@ The address format is `#space=<space>&path=<location>`; a public link is `#link=
 
 ### Security trade-offs
 
-- `index.html` uses a `Content-Security-Policy` that only allows loading our own scripts and Google's sign-in component, and only connecting to `*.ts.net`, Google's sign-in component and localhost for local testing. Inline scripts are not allowed; styles allow `'unsafe-inline'` for Google's sign-in component.
+- `index.html` uses a `Content-Security-Policy` that only allows loading our own scripts and Google's sign-in component, and only connecting to the one public entrance address in `config.js` and Google's sign-in component (not all of `*.ts.net` or localhost: if the page were ever injected with code, data still could not be sent to someone else's Funnel). Inline scripts are not allowed; styles allow `'unsafe-inline'` for Google's sign-in component.
 - Every screen is built element by element with the DOM, never `innerHTML`: file and folder names are always treated as text and can never become part of the page. The native `append` turns arrays and `null` into strings, so everything goes through `appendChildren`.
 - No cookies: the service accepts none, so other sites cannot borrow your browser to send requests on your behalf.
 - If the scripts fail to load (say, a very old browser without ES module support), the explanation placed in the page beforehand stays visible instead of a blank page.
@@ -269,7 +269,7 @@ arthur-drive-web/
 ├─ css/style.css       the look (shared by phone and desktop)
 ├─ img/                favicon and home-screen icons (generated by the manager's make_icon.ps1)
 ├─ js/
-│  ├─ config.js        the public entrance address (API_BASE): the only thing to change before going live
+│  ├─ config.js        the public entrance address (API_BASE): change it and the CSP in index.html before going live
 │  ├─ app.js           start-up, addresses and screen switching, account menu, sign-out
 │  ├─ auth.js          Google's sign-in component, exchanging for a session token, signing in again
 │  ├─ api.js           the wrapper for every request: timeouts, resend after re-sign-in on 401, error classes
@@ -312,7 +312,7 @@ Open `js/config.js` and set `API_BASE` to the public entrance address (the Funne
 export const API_BASE = "https://<host name>.<tailnet>.ts.net";
 ```
 
-No trailing slash. If it is not a `*.ts.net` address (your own domain, say), also add it to `connect-src` and `frame-src` in the `Content-Security-Policy` in `index.html`, or the browser will block the connection.
+No trailing slash. Also replace the address in `connect-src` and `frame-src` of the `Content-Security-Policy` in `index.html` with the same one (in place of the `https://arthur-drive.tail8461b4.ts.net` there), or the browser will block the connection. The CSP deliberately allows only this one host rather than all of `*.ts.net`: if the page were ever injected with code, sign-in credentials and files still could not be sent to someone else's Funnel.
 
 ## Part C. Test on your own PC
 

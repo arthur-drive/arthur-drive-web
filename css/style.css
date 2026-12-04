@@ -465,10 +465,31 @@ body:has(.uploads:not([hidden])) main {
   justify-content: center;
   min-height: 44px;
   margin: 18px 0 8px;
+  /* Google 登入鈕是跨來源的 iframe：外面的 color-scheme 是 light dark、iframe 裡面只有亮色時，
+     暗色模式下瀏覽器會在 iframe 後面墊一塊不透明的白底。這裡改回 normal，讓按鈕照自己的樣子顯示。 */
+  color-scheme: normal;
+}
+
+.login-lead {
+  margin-bottom: 0;
+  font-size: 17px;
 }
 
 .login-status {
   min-height: 1.5em;
+  margin: 4px 0 0;
+}
+
+.login-notes {
+  margin: 20px 0 0;
+  padding: 12px 16px 12px 34px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.login-notes li + li {
+  margin-top: 4px;
 }
 
 /* ---------------------------------------------------------------- 清單 */

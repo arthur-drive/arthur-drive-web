@@ -85,7 +85,8 @@ async function bootLink(stale) {
   if (stale()) return;
   offline.rememberSchedule(info.schedule);
   state.link = info;
-  state.spaces = [{ id: "link", name: info.name, kind: info.kind, role: "viewer" }];
+  // 連結的權限由服務決定（檢視，或擁有者設成可以編輯的資料夾）；畫面上的按鈕照它顯示，真正的關卡在服務。
+  state.spaces = [{ id: "link", name: info.name, kind: info.kind, role: info.role === "editor" ? "editor" : "viewer" }];
   renderAccount();
   state.shown = true;
   await showRoute();
@@ -243,10 +244,16 @@ function showLocked({ message = "" } = {}) {
       { class: "notice login" },
       h("img", { class: "login-logo", src: "img/icon-192.png", alt: "", width: "96", height: "96" }),
       h("h1", { text: "阿舍雲" }),
-      h("p", { text: "用 Google 帳號登入，查看分享給你的檔案。" }),
+      h("p", { class: "login-lead", text: "請登入以檢視你收到分享的檔案。" }),
       slot,
       status,
-      h("p", { class: "muted small", text: "只有擁有者分享過的 Google 帳號才能登入。拿到的是公開連結的話，直接打開那個連結就好，不用登入。" }),
+      h(
+        "ul",
+        { class: "notice-box login-notes" },
+        h("li", { text: "請確認登入的是對方分享時填的那個信箱。" }),
+        h("li", { text: "只有擁有者分享過的 Google 帳號才能登入。" }),
+        h("li", { text: "拿到的是公開連結的話，直接打開那個連結就好，不用登入。" }),
+      ),
     ),
   );
   // 前端的鎖只是外觀：沒登入時服務本來就不給任何資料（每個請求都在服務那邊檢查）。
@@ -279,7 +286,7 @@ async function signIn(credential, status) {
 
 function loginProblem(error) {
   if (error instanceof api.ApiError) {
-    if (error.code === "no_access") return `${error.message}。請確認登入的是對方分享時填的那個帳號。`;
+    if (error.code === "no_access") return `${error.message}。請確認登入的是對方分享時填的那個信箱。`;
     if (error.status === 401) return "Google 登入沒有通過驗證，請再試一次。";
   }
   return `登入失敗：${api.describeError(error)}`;
@@ -332,7 +339,7 @@ function renderAccount() {
     accountBox.append(
       h(
         "span",
-        { class: "chip", title: `拿到連結的人都能看（${expires}）` },
+        { class: "chip", title: state.link.role === "editor" ? `拿到連結的人都能看、上傳、刪除（${expires}）` : `拿到連結的人都能看（${expires}）` },
         icon("link"),
         h("span", { class: "chip-long", text: `公開連結 · ${expires}` }),
         h("span", { class: "chip-short", text: at ? `公開連結 · ${formatDay(at)}到期` : "公開連結" }),
