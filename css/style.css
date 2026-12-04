@@ -239,6 +239,18 @@ main:focus {
   outline: none;
 }
 
+/* 隱私權政策的連結（Google 登入的同意畫面要求首頁連得到）。 */
+.site-footer {
+  margin-top: -110px;
+  padding: 0 16px 24px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.site-footer a {
+  color: var(--muted);
+}
+
 /* 右下角的上傳區塊開著時（最高約 370px），清單底下多留空間：最後幾列可以捲到區塊上面，不會被蓋住點不到。 */
 body:has(.uploads:not([hidden])) main {
   padding-bottom: 420px;
