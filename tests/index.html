@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 只測不碰網路的部分：連線一律換成假的 fetch，不讀也不改登入狀態。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+    <meta name="robots" content="noindex" />
+    <title>阿舍雲網頁的單元測試</title>
+    <style>
+      body { font: 15px/1.6 system-ui, "Microsoft JhengHei", sans-serif; margin: 24px; color: #1f2328; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      #summary { font-weight: 600; }
+      #summary.pass { color: #1a7f37; }
+      #summary.fail { color: #cf222e; }
+      ol { padding-left: 24px; }
+      li.pass { color: #57606a; }
+      li.fail { color: #cf222e; font-weight: 600; }
+      li .why { display: block; font-weight: 400; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>阿舍雲網頁的單元測試</h1>
+    <p id="summary">執行中…</p>
+    <ol id="results"></ol>
+    <script type="module" src="run.js"></script>
+  </body>
+</html>

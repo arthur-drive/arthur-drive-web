@@ -1,0 +1,1362 @@
+/* 阿舍雲的網頁。顏色取自圖示：深藍底、金色線條。 */
+
+:root {
+  color-scheme: light dark;
+  --navy: #1d2a47;
+  --navy-2: #26365a;
+  --gold: #b5a000;
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --border: #e0e3e9;
+  --text: #1f2430;
+  --muted: #687082;
+  --primary: #2f4a85;
+  --primary-text: #ffffff;
+  --link: #2f4a85;
+  --danger: #b3261e;
+  --success: #2e7d32;
+  --banner-bg: #fff3d1;
+  --banner-text: #5a4300;
+  --banner-border: #efd384;
+  --shadow: 0 10px 30px rgba(20, 29, 50, 0.16);
+  --radius: 12px;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11151d;
+    --surface: #191e29;
+    --surface-2: #222937;
+    --border: #2d3445;
+    --text: #e4e7ee;
+    --muted: #98a1b3;
+    --primary: #4a69b0;
+    --link: #9db8ff;
+    --danger: #e0645b;
+    --success: #6cc070;
+    --banner-bg: #3a3012;
+    --banner-text: #f4e3a6;
+    --banner-border: #5b4b18;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+body.viewer-open {
+  overflow: hidden;
+}
+
+a {
+  color: var(--link);
+}
+
+h1 {
+  font-size: 22px;
+  margin: 8px 0;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.icon.big {
+  width: 40px;
+  height: 40px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- 頂端 */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  background: var(--navy);
+  color: #fff;
+}
+
+.brand {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.brand img {
+  border-radius: 7px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.account-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 3px 12px 3px 3px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.account-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.chip .icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.chip-long,
+.chip-short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-short {
+  display: none;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--banner-bg);
+  color: var(--banner-text);
+  border-bottom: 1px solid var(--banner-border);
+}
+
+.banner-text {
+  flex: 1;
+}
+
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 16px 140px;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* 右下角的上傳區塊開著時（最高約 370px），清單底下多留空間：最後幾列可以捲到區塊上面，不會被蓋住點不到。 */
+body:has(.uploads:not([hidden])) main {
+  padding-bottom: 420px;
+}
+
+/* ---------------------------------------------------------------- 按鈕與輸入 */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--surface-2);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.btn.primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn.icon {
+  width: 36px;
+  padding: 6px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn.icon:hover {
+  background: var(--surface-2);
+}
+
+.btn.small {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+
+.btn.icon.small {
+  width: 30px;
+  padding: 4px;
+}
+
+.input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field-problem {
+  min-height: 1.2em;
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* index.html 裡「載入中」的補充說明：正常載入時程式早就把它換掉，載不完整時 6 秒後才出現。 */
+.boot-slow {
+  opacity: 0;
+  animation: boot-appear 0.3s ease 6s forwards;
+}
+
+@keyframes boot-appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+
+  .boot-slow {
+    animation-duration: 0s;
+  }
+}
+
+/* ---------------------------------------------------------------- 說明畫面（登入、離線、錯誤） */
+
+.notice {
+  max-width: 540px;
+  margin: 48px auto;
+  padding: 32px 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.notice p {
+  line-height: 1.7;
+}
+
+.notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.notice-icon .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.notice-box {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  text-align: left;
+}
+
+.notice-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.windows {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.9;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.login-logo {
+  border-radius: 22px;
+}
+
+.google-slot {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  margin: 18px 0 8px;
+}
+
+.login-status {
+  min-height: 1.5em;
+}
+
+/* ---------------------------------------------------------------- 清單 */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 18px;
+}
+
+.crumb {
+  max-width: 260px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+a.crumb:hover,
+button.crumb:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.crumb.current {
+  color: var(--text);
+  font-weight: 600;
+  cursor: default;
+}
+
+.crumb-sep {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.filter-box .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.input.filter {
+  width: 170px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+}
+
+.role-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.role-note .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.intro {
+  margin: 0 0 12px;
+}
+
+.list {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.list-head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 96px 44px;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.list-head {
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.col {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.col.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.col-more {
+  cursor: default;
+}
+
+.sort-mark {
+  width: 14px;
+  height: 14px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  min-height: 50px;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background: var(--surface-2);
+}
+
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.row-main .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-sub {
+  display: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.row-mtime,
+.row-size,
+.row-role {
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.shares .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.list-empty {
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.list-empty h2 {
+  color: var(--text);
+}
+
+.type-dir {
+  color: #c49a05;
+}
+
+.type-image {
+  color: #2e7d32;
+}
+
+.type-video {
+  color: #c2185b;
+}
+
+.type-audio {
+  color: #7b1fa2;
+}
+
+.type-pdf {
+  color: #c62828;
+}
+
+.type-text {
+  color: #1565c0;
+}
+
+.type-file {
+  color: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  .type-dir {
+    color: #e0b72c;
+  }
+  .type-image {
+    color: #6cc070;
+  }
+  .type-video {
+    color: #f06292;
+  }
+  .type-audio {
+    color: #ba68c8;
+  }
+  .type-pdf {
+    color: #ef6b62;
+  }
+  .type-text {
+    color: #64a8f0;
+  }
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(29, 42, 71, 0.6);
+  color: #fff;
+  font-size: 20px;
+  pointer-events: none;
+}
+
+.download-frame {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- 單一檔案 */
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.file-card-text {
+  min-width: 0;
+}
+
+.file-name {
+  margin: 0;
+  font-size: 19px;
+  word-break: break-word;
+}
+
+.file-card p {
+  margin: 4px 0 0;
+}
+
+.file-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 70vh;
+  min-height: 320px;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+/* ---------------------------------------------------------------- 預覽 */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 12, 18, 0.95);
+  color: #fff;
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: rgb(10, 12, 18); /* 不透明：背後頁首的白字不會透出來跟檔名疊在一起 */
+}
+
+.viewer-heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.viewer-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-meta {
+  color: #b9c0cd;
+  font-size: 12px;
+}
+
+.viewer .btn {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #fff;
+}
+
+.viewer .btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.viewer .btn.icon {
+  border-color: transparent;
+}
+
+.viewer-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 8px 64px 24px;
+  overflow: auto;
+}
+
+.viewer-nav {
+  position: absolute;
+  top: 50%;
+  width: 46px !important;
+  height: 46px;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  transform: translateY(-50%);
+}
+
+.viewer-nav.prev {
+  left: 10px;
+}
+
+.viewer-nav.next {
+  right: 10px;
+}
+
+.preview-image,
+.preview-video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.preview-audio {
+  width: min(560px, 100%);
+}
+
+.preview-pdf {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.preview-text {
+  width: 100%;
+  max-width: 960px;
+  height: 100%;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preview-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  text-align: center;
+}
+
+.preview-message .icon {
+  width: 48px;
+  height: 48px;
+}
+
+.preview-message p {
+  margin: 0;
+}
+
+.viewer .preview-message .muted {
+  color: #b9c0cd;
+}
+
+/* ---------------------------------------------------------------- 選單與對話框 */
+
+.menu {
+  position: absolute;
+  z-index: 80;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+.menu-item .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.dialog {
+  width: min(92vw, 440px);
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.dialog::backdrop {
+  background: rgba(10, 14, 24, 0.5);
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 18px;
+  word-break: break-word;
+}
+
+.dialog-message {
+  margin: 0;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dialog-picker {
+  width: min(92vw, 540px);
+}
+
+.picker-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.picker-list {
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.picker-list li:last-child .picker-item {
+  border-bottom: none;
+}
+
+.picker-item:hover {
+  background: var(--surface-2);
+}
+
+.picker-item span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-empty {
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- 上傳 */
+
+.uploads {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  width: 390px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.uploads-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 14px;
+  background: var(--navy);
+  color: #fff;
+}
+
+.uploads-head .btn {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #fff;
+}
+
+.uploads-head .btn.icon {
+  border-color: transparent;
+}
+
+.uploads-head .btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.uploads-title {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.uploads-list {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.upload:last-child {
+  border-bottom: none;
+}
+
+.upload-icon {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.upload-done .upload-icon {
+  color: var(--success);
+}
+
+.upload-failed .upload-icon,
+.upload-failed .upload-status {
+  color: var(--danger);
+}
+
+.upload-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.upload-name {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-status {
+  color: var(--muted);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+
+.bar-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.2s;
+}
+
+/* ---------------------------------------------------------------- 提示訊息 */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #273043;
+  color: #fff;
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.toast-error {
+  background: #8f2a21;
+}
+
+.toast-success {
+  background: #24613a;
+}
+
+/* ---------------------------------------------------------------- 手機 */
+
+@media (max-width: 720px) {
+  .topbar {
+    height: 52px;
+    padding: 0 12px;
+  }
+
+  .account-email {
+    display: none;
+  }
+
+  .chip-long {
+    display: none;
+  }
+
+  .chip-short {
+    display: inline;
+  }
+
+  .account-button {
+    padding: 3px;
+  }
+
+  main {
+    padding: 12px 10px 150px;
+  }
+
+  .notice {
+    margin: 24px auto;
+    padding: 24px 16px;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .crumbs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    font-size: 16px;
+    scrollbar-width: none;
+  }
+
+  .crumb {
+    max-width: 60vw;
+  }
+
+  .filter-box {
+    flex: 1 1 100%;
+  }
+
+  .input.filter {
+    flex: 1;
+    width: auto;
+  }
+
+  .list-head {
+    display: flex;
+    gap: 2px;
+  }
+
+  .col-more {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    min-height: 58px;
+  }
+
+  .row-mtime,
+  .row-size {
+    display: none;
+  }
+
+  .row-sub {
+    display: block;
+  }
+
+  .shares .row-role {
+    display: none;
+  }
+
+  .viewer-stage {
+    padding: 4px 4px 72px;
+  }
+
+  .viewer-nav {
+    top: auto;
+    bottom: 14px;
+    transform: none;
+  }
+
+  .viewer-download span {
+    display: none;
+  }
+
+  .file-stage {
+    height: 60vh;
+  }
+
+  .uploads {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+  }
+
+  .toasts {
+    top: 60px;
+    bottom: auto;
+  }
+}

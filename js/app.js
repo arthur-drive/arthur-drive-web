@@ -1,0 +1,409 @@
+// 阿舍雲的網頁：啟動、登入狀態、網址與畫面切換。
+//
+// 網頁本身放在 GitHub Pages，資料全部向阿舍雲的公開入口要：電腦睡著時頁面照樣打得開，
+// 能照實說「現在不在線上」。檔案內容與檔名都不經過 GitHub。
+
+import * as api from "./api.js";
+import * as auth from "./auth.js";
+import * as browser from "./browser.js";
+import { API_BASE } from "./config.js";
+import { closeMenu, confirmDialog, showMenu, toast } from "./dialogs.js";
+import { button, clear, h, icon } from "./dom.js";
+import { formatDay, formatTime } from "./format.js";
+import * as offline from "./offline.js";
+import { closePreview } from "./preview.js";
+import { formatRoute, parseRoute, sameRoute } from "./route.js";
+import { SESSION_KEY } from "./store.js";
+import * as uploads from "./upload.js";
+
+const main = document.getElementById("main");
+const banner = document.getElementById("banner");
+const accountBox = document.getElementById("account");
+
+const state = {
+  mode: null, // "user"（Google 登入）或 "link"（公開連結）
+  info: null, // ping 的結果：{ google_client_id, login_ready }
+  me: null, // { email, role, spaces }
+  link: null, // { name, kind, expires_at }
+  spaces: [],
+  route: parseRoute(location.hash),
+  shown: false, // 已經顯示過資料：之後斷線只在頂端顯示橫幅，不把整個畫面換掉
+};
+let bootGeneration = 0;
+let hiddenSince = null;
+
+browser.init({
+  main,
+  mode: () => state.mode,
+  spaces: () => state.spaces,
+  linkCode: () => state.route.link,
+  navigate,
+  hrefFor: formatRoute,
+  onOffline: (fullScreen) => goOffline(fullScreen),
+  reboot: () => boot(),
+});
+
+uploads.init({
+  panel: document.getElementById("uploads"),
+  onUploaded: (space, path) => browser.uploaded(space, path),
+  onOffline: () => goOffline(false),
+  reauthenticate: () => reauthenticate(),
+});
+
+api.setReauthenticate(() => reauthenticate());
+
+// ---------------------------------------------------------------- 啟動
+
+async function boot() {
+  const generation = ++bootGeneration;
+  const stale = () => generation !== bootGeneration;
+  offline.stop();
+  closePreview();
+  closeMenu();
+  state.route = parseRoute(location.hash);
+  if (!API_BASE) {
+    showNotice({ icon: "alert", title: "網頁還沒設定好", message: "js/config.js 的 API_BASE 還沒填阿舍雲公開入口的網址。" });
+    return;
+  }
+  if (state.route.link) api.useLink(state.route.link);
+  else api.useToken(auth.storedSession()?.token);
+  if (!state.shown) showLoading("連線中…");
+  try {
+    state.info = await api.ping();
+    if (stale()) return;
+    if (state.route.link) await bootLink(stale);
+    else await bootUser(stale);
+  } catch (error) {
+    if (!stale()) bootFailed(error);
+  }
+}
+
+async function bootLink(stale) {
+  state.mode = "link";
+  state.me = null;
+  const info = await api.request("GET", "/web/v1/link");
+  if (stale()) return;
+  offline.rememberSchedule(info.schedule);
+  state.link = info;
+  state.spaces = [{ id: "link", name: info.name, kind: info.kind, role: "viewer" }];
+  renderAccount();
+  state.shown = true;
+  await showRoute();
+}
+
+async function bootUser(stale) {
+  state.mode = "user";
+  state.link = null;
+  if (!auth.storedSession()) {
+    state.me = null;
+    showLocked();
+    return;
+  }
+  let me;
+  try {
+    me = await api.request("GET", "/web/v1/me", { retryOn401: false });
+  } catch (error) {
+    if (stale()) return;
+    if (error instanceof api.ApiError && error.status === 401) {
+      auth.clearSession();
+      showLocked({ message: "登入已失效，請重新登入。" });
+      return;
+    }
+    throw error;
+  }
+  if (stale()) return;
+  offline.rememberSchedule(me.schedule);
+  state.me = me;
+  state.spaces = me.spaces;
+  renderAccount();
+  state.shown = true;
+  await showRoute();
+}
+
+function bootFailed(error) {
+  if (error instanceof api.OfflineError) {
+    goOffline(!state.shown);
+    return;
+  }
+  if (!(error instanceof api.ApiError)) {
+    console.error(error);
+    showNotice({ icon: "alert", title: "網頁發生了錯誤", message: String(error?.message || error), actions: [button({ text: "重新整理", kind: "primary", onclick: () => location.reload() })] });
+    return;
+  }
+  state.shown = false;
+  renderAccount();
+  switch (error.code) {
+    case "public_disabled":
+      showNotice({ icon: "lock", title: "阿舍雲暫時不對外開放", message: "擁有者暫時關掉了對外的入口，之後再來看看。", actions: [button({ icon: "refresh", text: "重試", onclick: boot })] });
+      return;
+    case "origin_not_allowed":
+      showNotice({ icon: "alert", title: "這個網頁還不能使用阿舍雲", message: "這個網頁的網址沒有在阿舍雲管理裡登記。請擁有者在阿舍雲管理的「設定」填上網頁網址。" });
+      return;
+    case "link_invalid":
+      showNotice({ icon: "link", title: "這個連結不能用了", message: "連結無效、已停用或已過期。請向分享給你的人要一個新的連結。" });
+      return;
+    case "no_access":
+    case "forbidden":
+      showNotice({
+        icon: "lock",
+        title: "沒有權限",
+        message: error.message,
+        actions: [button({ icon: "logout", text: "換一個帳號登入", kind: "primary", onclick: signOut })],
+      });
+      return;
+    default:
+      if (api.isBusy(error)) {
+        const seconds = error.retryAfter || 30;
+        showNotice({ icon: "clock", title: "阿舍雲現在很忙", message: `約 ${seconds} 秒後自動再試。`, actions: [button({ icon: "refresh", text: "現在重試", onclick: boot })] });
+        const generation = bootGeneration;
+        setTimeout(() => {
+          if (generation === bootGeneration) boot();
+        }, seconds * 1000);
+        return;
+      }
+      showNotice({ icon: "alert", title: "阿舍雲回應了錯誤", message: api.describeError(error), actions: [button({ icon: "refresh", text: "重試", onclick: boot })] });
+  }
+}
+
+function goOffline(fullScreen) {
+  offline.start({
+    fullScreen: fullScreen || !state.shown,
+    main,
+    banner,
+    onBack: () => {
+      if (state.shown && browser.current()) browser.refresh({ quiet: true });
+      else boot();
+    },
+  });
+}
+
+// ---------------------------------------------------------------- 網址
+
+function navigate(route, { replace = false } = {}) {
+  const hash = formatRoute(route);
+  if (replace) {
+    history.replaceState(null, "", hash);
+    onRouteChange();
+  } else if (location.hash !== hash) {
+    location.hash = hash; // 觸發 hashchange
+  } else {
+    onRouteChange();
+  }
+}
+
+function onRouteChange() {
+  const next = parseRoute(location.hash);
+  const previous = state.route;
+  state.route = next;
+  closePreview();
+  const switchedIdentity = (next.link || null) !== (previous.link || null) || (next.link ? state.mode !== "link" : state.mode === "link");
+  if (switchedIdentity) uploads.forgetFinished(); // 上一個身分的上傳紀錄（檔名）不留在畫面上
+  if (switchedIdentity || !state.shown) {
+    boot();
+    return;
+  }
+  if (!sameRoute(next, previous) || !browser.current()) showRoute();
+}
+
+async function showRoute() {
+  const { route } = state;
+  if (state.mode === "link") {
+    await browser.open("link", route.path);
+    return;
+  }
+  if (!route.space) {
+    if (state.spaces.length === 1) {
+      navigate({ space: state.spaces[0].id, path: "" }, { replace: true });
+      return;
+    }
+    browser.showSpaces(state.spaces);
+    return;
+  }
+  if (!state.spaces.some((space) => space.id === route.space)) {
+    toast("找不到這個項目，可能已經不再分享給你。", { kind: "error" });
+    navigate({ space: null, path: "" }, { replace: true });
+    return;
+  }
+  await browser.open(route.space, route.path);
+}
+
+window.addEventListener("hashchange", onRouteChange);
+
+// ---------------------------------------------------------------- 登入
+
+function showLocked({ message = "" } = {}) {
+  browser.forget();
+  state.shown = false;
+  renderAccount();
+  const slot = h("div", { class: "google-slot" });
+  const status = h("p", { class: "login-status", "aria-live": "polite", text: message });
+  clear(main).append(
+    h(
+      "section",
+      { class: "notice login" },
+      h("img", { class: "login-logo", src: "img/icon-192.png", alt: "", width: "96", height: "96" }),
+      h("h1", { text: "阿舍雲" }),
+      h("p", { text: "用 Google 帳號登入，查看分享給你的檔案。" }),
+      slot,
+      status,
+      h("p", { class: "muted small", text: "只有擁有者分享過的 Google 帳號才能登入。拿到的是公開連結的話，直接打開那個連結就好，不用登入。" }),
+    ),
+  );
+  // 前端的鎖只是外觀：沒登入時服務本來就不給任何資料（每個請求都在服務那邊檢查）。
+  const clientId = state.info?.google_client_id;
+  if (!state.info?.login_ready || !clientId) {
+    status.textContent = "阿舍雲還沒設定 Google 登入。請擁有者在阿舍雲管理的「設定」填上 Google 用戶端 ID 與擁有者的帳號。";
+    return;
+  }
+  auth.onGoogleCredential((credential) => signIn(credential, status));
+  auth
+    .renderGoogleButton(slot, clientId)
+    .then(() => auth.promptOnce(clientId))
+    .catch((error) => {
+      status.textContent = error.message;
+    });
+}
+
+async function signIn(credential, status) {
+  status.textContent = "登入中…";
+  try {
+    await auth.exchange(credential);
+  } catch (error) {
+    const text = loginProblem(error);
+    status.textContent = text;
+    toast(text, { kind: "error", timeout: 8000 });
+    return;
+  }
+  boot();
+}
+
+function loginProblem(error) {
+  if (error instanceof api.ApiError) {
+    if (error.code === "no_access") return `${error.message}。請確認登入的是對方分享時填的那個帳號。`;
+    if (error.status === 401) return "Google 登入沒有通過驗證，請再試一次。";
+  }
+  return `登入失敗：${api.describeError(error)}`;
+}
+
+/** 用到一半登入失效（請求被回 401）：跳出重新登入的對話框，換到新的憑證後原本的請求會再送一次。 */
+async function reauthenticate() {
+  const before = state.me?.email;
+  const session = await auth.reauthenticate({
+    clientId: state.info?.google_client_id,
+    previousHandler: null,
+  });
+  if (before && session.email !== before) {
+    // 換成另一個帳號：能看的東西不一樣，整個重新開始。
+    uploads.forgetFinished();
+    setTimeout(boot, 0);
+  }
+  return session;
+}
+
+async function signOut(event) {
+  event?.stopPropagation(); // 登出鈕在帳號選單裡：不要讓點擊冒泡回去又把選單打開
+  closeMenu();
+  if (uploads.busy()) {
+    const ok = await confirmDialog({ title: "還有檔案在上傳", message: "登出會取消還沒傳完的檔案。要登出嗎？", confirm: "登出", danger: true });
+    if (!ok) return;
+  }
+  // 先取消上傳：不然還在排隊的檔案會用作廢的憑證送出，被回 401 後又跳出重新登入。
+  uploads.forgetFinished({ cancelActive: true });
+  auth.signOut();
+  state.me = null;
+  state.spaces = [];
+  browser.forget();
+  boot();
+}
+
+// 別的分頁登入、登出了：跟著重新開始（只在用 Google 登入時；看公開連結的分頁不受影響）。
+window.addEventListener("storage", (event) => {
+  if (event.key === SESSION_KEY && state.mode !== "link") boot();
+});
+
+// ---------------------------------------------------------------- 頂端的帳號
+
+function renderAccount() {
+  clear(accountBox);
+  if (state.mode === "link" && state.link) {
+    const at = state.link.expires_at;
+    const expires = at ? `到 ${formatTime(at)} 為止` : "不會過期";
+    // 手機的頂端放不下完整的日期時間：窄的畫面改顯示短的那一個（CSS 切換）。
+    accountBox.append(
+      h(
+        "span",
+        { class: "chip", title: `拿到連結的人都能看（${expires}）` },
+        icon("link"),
+        h("span", { class: "chip-long", text: `公開連結 · ${expires}` }),
+        h("span", { class: "chip-short", text: at ? `公開連結 · ${formatDay(at)}到期` : "公開連結" }),
+      ),
+    );
+    return;
+  }
+  const session = auth.storedSession();
+  if (state.mode !== "user" || !session) return;
+  const trigger = h(
+    "button",
+    { type: "button", class: "account-button", "aria-haspopup": "menu", "aria-expanded": "false", title: session.email },
+    h("span", { class: "avatar", "aria-hidden": "true", text: (session.name || session.email || "?").trim().charAt(0).toUpperCase() }),
+    h("span", { class: "account-email", text: session.email }),
+  );
+  trigger.addEventListener("click", () => {
+    showMenu(trigger, [
+      { icon: "info", text: state.me?.role === "owner" ? `${session.email}（擁有者）` : session.email, onclick: () => {} },
+      null,
+      { icon: "logout", text: "登出", onclick: () => signOut() },
+    ]);
+  });
+  accountBox.append(trigger);
+}
+
+// ---------------------------------------------------------------- 共用的畫面
+
+function showLoading(text) {
+  clear(main).append(h("section", { class: "notice" }, h("div", { class: "spinner", "aria-hidden": "true" }), h("p", { class: "muted", text })));
+}
+
+function showNotice({ icon: iconName, title, message, actions = [] }) {
+  browser.forget();
+  clear(main).append(
+    h(
+      "section",
+      { class: "notice" },
+      h("div", { class: "notice-icon" }, icon(iconName)),
+      h("h1", { text: title }),
+      h("p", { text: message }),
+      actions.length ? h("div", { class: "notice-actions" }, actions) : null,
+    ),
+  );
+}
+
+// 回到這個分頁時（離開超過一分鐘），重新整理正在看的資料夾：別人可能已經改過了。
+// 不做定時重新整理：沒人在看的時候不必一直問。
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    hiddenSince = Date.now();
+    return;
+  }
+  const away = hiddenSince ? Date.now() - hiddenSince : 0;
+  hiddenSince = null;
+  if (away > 60_000 && state.shown && !offline.isWatching() && browser.current()) browser.refresh({ quiet: true });
+});
+
+document.querySelector(".brand")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  if (state.mode === "link") navigate({ link: state.route.link, path: "" });
+  else navigate({ space: state.spaces.length === 1 ? state.spaces[0].id : null, path: "" });
+});
+
+// 把檔案拖到不能放的地方（只能檢視的資料夾、頂端、登入畫面），瀏覽器預設會直接打開那個檔案、
+// 離開阿舍雲：整頁攔下來，游標顯示「不能放」。能放的資料夾清單自己先處理（defaultPrevented）。
+for (const type of ["dragover", "drop"]) {
+  window.addEventListener(type, (event) => {
+    if (event.defaultPrevented || ![...(event.dataTransfer?.types || [])].includes("Files")) return;
+    event.preventDefault();
+    if (type === "dragover") event.dataTransfer.dropEffect = "none";
+  });
+}
+
+boot();
