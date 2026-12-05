@@ -2,7 +2,7 @@
 
 ## arthur-drive-web — 阿舍雲網頁
 
-阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；擁有者另外可以建資料夾、改名、移動、刪除，被分享的人看到「與我共用」，拿到公開連結的人不用登入就能看與下載（擁有者把資料夾的連結設成「編輯」時，還能上傳與刪除，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
+阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；擁有者另外可以建資料夾、改名、移動、刪除，被分享的人看到「與我共用」，拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，還能上傳與刪除，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
 
 - **[專案報告](#專案報告)**：為什麼放在 GitHub Pages、登入怎麼做、離線與上傳下載的設計、安全上的取捨，以及已知限制。
 - **[架設 SOP](#架設-sop)**：設定公開入口的網址、在自己電腦上測試、跑測試、放上 GitHub Pages。
@@ -22,7 +22,7 @@
 ```
 arthur-drive/                外層，本身不部署
 ├─ arthur-drive-host/        阿舍雲服務：公開入口 /web/v1 給這個網頁用
-├─ arthur-drive-manager/     阿舍雲管理：分享、公開連結、網頁設定都在這裡給
+├─ arthur-drive-manager/     阿舍雲管理：分享、連結、網頁設定都在這裡給
 ├─ arthur-drive-web/         ← 這個 repo
 └─ arthur-drive-client/      給程式 import 的用戶端模組
 ```
@@ -69,11 +69,11 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 ### 下載與預覽：登入憑證不出現在網址裡
 
 - 下載：先用登入憑證換一張一次性的下載票（60 秒內有效、只能用一次、綁定單一檔案），再讓瀏覽器在隱藏的 iframe 裡打開帶票的網址。這樣下載交給瀏覽器自己處理（看得到進度、不必先把整個檔案讀進記憶體），而登入憑證不會出現在網址、瀏覽紀錄或伺服器紀錄裡。
-- 預覽：圖片、純文字、影音、PDF 用帶登入憑證（或公開連結）的請求讀進來，做成 blob 網址顯示；30 秒沒有進度就放棄。服務的檔案回應帶著 `Content-Security-Policy: sandbox`，但 blob 網址的內容不受那個標頭影響，所以 PDF 照樣能用瀏覽器內建的檢視器顯示（Chromium 系的瀏覽器實測過）。純文字會判斷 UTF-8、UTF-16 與 Big5。服務回應檔案時一律帶 `nosniff` 與 `Content-Security-Policy: sandbox`，能不能預覽由服務自己的類型對照表決定，不採用上傳者說的類型。
+- 預覽：圖片、純文字、影音、PDF 用帶登入憑證（或連結）的請求讀進來，做成 blob 網址顯示；30 秒沒有進度就放棄。服務的檔案回應帶著 `Content-Security-Policy: sandbox`，但 blob 網址的內容不受那個標頭影響，所以 PDF 照樣能用瀏覽器內建的檢視器顯示（Chromium 系的瀏覽器實測過）。純文字會判斷 UTF-8、UTF-16 與 Big5。服務回應檔案時一律帶 `nosniff` 與 `Content-Security-Policy: sandbox`，能不能預覽由服務自己的類型對照表決定，不採用上傳者說的類型。
 
 ### 網址：位置放在 `#` 後面
 
-網址的格式是 `#space=<空間>&path=<位置>`；公開連結是 `#link=<隨機碼>&path=<位置>`。`#` 後面的部分不會送到 GitHub，所以公開連結的隨機碼與檔案位置都不會出現在 GitHub 的紀錄裡；網頁呼叫服務時，公開連結的隨機碼放在 `X-Arthur-Link` 標頭裡，不放在網址。
+網址的格式是 `#space=<空間>&path=<位置>`；連結（公開與不公開）是 `#link=<隨機碼>&path=<位置>`。`#` 後面的部分不會送到 GitHub，所以連結的隨機碼與檔案位置都不會出現在 GitHub 的紀錄裡；網頁呼叫服務時，連結的隨機碼放在 `X-Arthur-Link` 標頭裡，不放在網址。
 
 擁有者打開分享的網址（`#space=s<編號>`，阿舍雲管理複製給別人的那種）時，網頁向服務問那筆分享在雲端硬碟裡的位置，改成打開那裡，不顯示「找不到」；分享已經收回時才說找不到。
 
@@ -91,7 +91,7 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 | [Google：驗證 ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) | ID token 約一小時過期，是用來證明「這個人現在登入了」，不是長期的通行證 | 只在登入當下換一次，之後用阿舍雲自己的登入憑證；401 時重新登入並重送 |
 | [Google：OAuth 用戶端的規則](https://support.google.com/cloud/answer/15549257) | JavaScript 來源必須是 HTTPS（localhost 例外），沒登記的來源會被拒絕 | 網頁放 GitHub Pages；本機測試用 localhost |
 | [web.dev：安全地提供使用者上傳的內容](https://web.dev/articles/securely-hosting-user-data) | 上傳的檔案跟網站同來源會變成攻擊入口；建議 `nosniff`、強制下載、`Content-Security-Policy: sandbox`，或放到不同來源 | 網頁與檔案本來就不同來源；檔案回應都帶這些標頭 |
-| [tprynn：掃描 Funnel](https://tprynn.github.io/2023/07/10/tailscale-funnel-scanning.html)、[Attack Research 的普查](https://www.attackresearch.com/post/private-until-it-isn-t-frictionless-exposure-via-tailscale-funnels) | Funnel 的主機名稱會進憑證透明度紀錄，研究者列出數千個活著的節點 | 假設公開入口的網址人人知道：沒登入什麼都列不出來，公開連結用猜不到的隨機碼 |
+| [tprynn：掃描 Funnel](https://tprynn.github.io/2023/07/10/tailscale-funnel-scanning.html)、[Attack Research 的普查](https://www.attackresearch.com/post/private-until-it-isn-t-frictionless-exposure-via-tailscale-funnels) | Funnel 的主機名稱會進憑證透明度紀錄，研究者列出數千個活著的節點 | 假設公開入口的網址人人知道：沒登入什麼都列不出來，連結用猜不到的隨機碼 |
 | [Workbox：背景同步](https://developer.chrome.com/docs/workbox/modules/workbox-background-sync) | 只有網路失敗才重送，伺服器拒絕的不重送 | 上傳的「可以重試／重試也沒用」分類 |
 
 ### 檔案結構
@@ -182,7 +182,7 @@ export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 
 ## arthur-drive-web — The arthur-drive Web App
 
-The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; the owner can also create folders, rename, move and delete, people you share with see "Shared with me", and anyone holding a public link can view and download without signing in (when the owner sets a folder's link to "edit", they can also upload and delete, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
+The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; the owner can also create folders, rename, move and delete, people you share with see "Shared with me", anyone holding a public link can view and download without signing in, and anyone holding an unlisted link can view or edit, as the link allows, after signing in with any Google account (when the owner sets a folder's unlisted link to "edit", they can also upload and delete, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
 
 - **[Project Report](#project-report)**: why it lives on GitHub Pages, how sign-in works, the design of offline handling, uploads and downloads, the security trade-offs, and the known limitations.
 - **[Setup Guide](#setup-guide)**: setting the public entrance address, testing on your own PC, running the tests, publishing on GitHub Pages.
@@ -202,7 +202,7 @@ A single-page app written in plain JavaScript (ES modules), with no bundler and 
 ```
 arthur-drive/                outer folder, not deployed itself
 ├─ arthur-drive-host/        the arthur-drive service: its public entrance /web/v1 serves this web app
-├─ arthur-drive-manager/     the arthur-drive manager: shares, public links and web settings are granted there
+├─ arthur-drive-manager/     the arthur-drive manager: shares, links and web settings are granted there
 ├─ arthur-drive-web/         ← this repo
 └─ arthur-drive-client/      the client module programs import
 ```
@@ -249,11 +249,11 @@ If the first request (a ping) gets no answer within 6 seconds, the offline scree
 ### Downloads and previews: the session token never appears in a URL
 
 - Download: the session token is first exchanged for a one-time download ticket (valid for 60 seconds, usable once, bound to one file), and the browser opens the URL carrying the ticket in a hidden iframe. The browser handles the download itself (with visible progress and no need to hold the whole file in memory), while the session token stays out of URLs, browsing history and server logs.
-- Preview: images, plain text, audio/video and PDF are fetched with the session token (or the public link) and shown through blob URLs; it gives up after 30 seconds without progress. The service's file responses carry `Content-Security-Policy: sandbox`, but content behind a blob URL is not affected by that header, so PDFs still show in the browser's built-in viewer (tested in a Chromium-based browser). Plain text is detected as UTF-8, UTF-16 or Big5. The service always answers file requests with `nosniff` and `Content-Security-Policy: sandbox`, and whether a file can be previewed is decided by the service's own type table, never by the type the uploader claimed.
+- Preview: images, plain text, audio/video and PDF are fetched with the session token (or the link) and shown through blob URLs; it gives up after 30 seconds without progress. The service's file responses carry `Content-Security-Policy: sandbox`, but content behind a blob URL is not affected by that header, so PDFs still show in the browser's built-in viewer (tested in a Chromium-based browser). Plain text is detected as UTF-8, UTF-16 or Big5. The service always answers file requests with `nosniff` and `Content-Security-Policy: sandbox`, and whether a file can be previewed is decided by the service's own type table, never by the type the uploader claimed.
 
 ### Addresses: the location goes after `#`
 
-The address format is `#space=<space>&path=<location>`; a public link is `#link=<random code>&path=<location>`. The part after `#` is never sent to GitHub, so neither a public link's code nor file locations show up in GitHub's logs; when the web app calls the service, a public link's code travels in the `X-Arthur-Link` header, not in the URL.
+The address format is `#space=<space>&path=<location>`; a link (public or unlisted) is `#link=<random code>&path=<location>`. The part after `#` is never sent to GitHub, so neither a link's code nor file locations show up in GitHub's logs; when the web app calls the service, a link's code travels in the `X-Arthur-Link` header, not in the URL.
 
 When the owner opens a share's address (`#space=s<id>`, the kind the manager copies for others), the web app asks the service where that share is in the drive and opens it there instead of saying it can't be found; it only says so when the share has been revoked.
 
@@ -271,7 +271,7 @@ When the owner opens a share's address (`#space=s<id>`, the kind the manager cop
 | [Google: verify the ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) | The ID token expires in about an hour; it proves "this person is signed in now", not a long-term pass | Exchanged once at sign-in for arthur-drive's own session token; on a 401, sign in again and resend |
 | [Google: OAuth client rules](https://support.google.com/cloud/answer/15549257) | JavaScript origins must be HTTPS (localhost exempt); unregistered origins are refused | The web app lives on GitHub Pages; local testing uses localhost |
 | [web.dev: securely hosting user data](https://web.dev/articles/securely-hosting-user-data) | Uploaded files on the site's own origin become an attack vector; recommends `nosniff`, forced downloads, `Content-Security-Policy: sandbox`, or a separate origin | The web app and the files are different origins anyway; file responses carry these headers |
-| [tprynn: scanning Funnel](https://tprynn.github.io/2023/07/10/tailscale-funnel-scanning.html), [Attack Research's survey](https://www.attackresearch.com/post/private-until-it-isn-t-frictionless-exposure-via-tailscale-funnels) | Funnel host names land in Certificate Transparency logs; researchers listed thousands of live nodes | Assume everyone knows the public entrance address: nothing can be listed without signing in, and public links use unguessable codes |
+| [tprynn: scanning Funnel](https://tprynn.github.io/2023/07/10/tailscale-funnel-scanning.html), [Attack Research's survey](https://www.attackresearch.com/post/private-until-it-isn-t-frictionless-exposure-via-tailscale-funnels) | Funnel host names land in Certificate Transparency logs; researchers listed thousands of live nodes | Assume everyone knows the public entrance address: nothing can be listed without signing in, and links use unguessable codes |
 | [Workbox: background sync](https://developer.chrome.com/docs/workbox/modules/workbox-background-sync) | Only network failures are retried; requests the server refused are not | The "worth retrying / won't help" split for uploads |
 
 ### File Structure

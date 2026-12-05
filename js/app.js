@@ -21,7 +21,7 @@ const banner = document.getElementById("banner");
 const accountBox = document.getElementById("account");
 
 const state = {
-  mode: null, // "user"（Google 登入）或 "link"（公開連結）
+  mode: null, // "user"（Google 登入）或 "link"（經由連結：公開，或不公開＋登入）
   info: null, // ping 的結果：{ google_client_id, login_ready }
   me: null, // { email, role, spaces }
   link: null, // { name, kind, access, email, expires_at }

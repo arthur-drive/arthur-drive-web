@@ -57,7 +57,7 @@ export function busy() {
 }
 
 /**
- * 換了身分（登出、換帳號、打開公開連結）：清掉已經結束的項目，上一個身分的檔名不留在畫面上。
+ * 換了身分（登出、換帳號、打開連結）：清掉已經結束的項目，上一個身分的檔名不留在畫面上。
  * cancelActive：連還沒傳完的也取消（登出時：作廢的憑證送不出去，只會再跳出重新登入）。
  */
 export function forgetFinished({ cancelActive = false } = {}) {

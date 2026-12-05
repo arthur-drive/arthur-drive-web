@@ -49,7 +49,7 @@ function spaceInfo(space) {
   return ctx.spaces().find((item) => item.id === space) || null;
 }
 
-/** 不是擁有者時，清單上方的說明。可以編輯的公開連結另外說資料夾的上限（服務算的，刪掉的檔案在垃圾桶清掉之前也算）。 */
+/** 不是擁有者時，清單上方的說明。可以編輯的連結另外說資料夾的上限（服務算的，刪掉的檔案在垃圾桶清掉之前也算）。 */
 export function roleNote(role, quota) {
   if (role !== "editor") return "你可以檢視與下載這裡的檔案。";
   const base = "你可以上傳、覆蓋、刪除這裡的檔案。";

@@ -1,7 +1,7 @@
 // 網址 # 後面記著現在看的位置：
 //   #link=隨機碼&path=子資料夾   有連結就能看（不用登入）
 //   #space=drive&path=相片/2026  登入後的雲端硬碟（擁有者）或某一筆分享（s12）
-// 公開連結的隨機碼只放在 # 後面：瀏覽器不會把 # 後面送給 GitHub，也不會放進 Referer。
+// 連結的隨機碼只放在 # 後面：瀏覽器不會把 # 後面送給 GitHub，也不會放進 Referer。
 
 import { splitPath } from "./format.js";
 
