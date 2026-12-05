@@ -40,10 +40,22 @@ export function useToken(token) {
   credentials.link = null;
 }
 
-/** 公開連結的請求帶 X-Arthur-Link（不用登入）。 */
-export function useLink(code) {
+/**
+ * 經由連結的請求帶 X-Arthur-Link。不公開的連結還要登入：有登入憑證就一起帶（公開的連結服務不看它）。
+ */
+export function useLink(code, token = null) {
   credentials.link = code || null;
-  credentials.token = null;
+  credentials.token = token || null;
+}
+
+/** 登入（或重新登入）換到新的憑證：只換憑證，經由的連結不變。 */
+export function setToken(token) {
+  credentials.token = token || null;
+}
+
+/** 目前經由的連結（登入時一起送，沒有被分享任何東西的帳號才登入得了不公開的連結）。 */
+export function currentLink() {
+  return credentials.link;
 }
 
 /** 收到 401 時呼叫：成功時已經換好新的憑證；使用者不重新登入時丟出錯誤。 */
@@ -52,9 +64,10 @@ export function setReauthenticate(handler) {
 }
 
 export function authHeaders() {
-  if (credentials.link) return { "X-Arthur-Link": credentials.link };
-  if (credentials.token) return { Authorization: `Bearer ${credentials.token}` };
-  return {};
+  const headers = {};
+  if (credentials.link) headers["X-Arthur-Link"] = credentials.link;
+  if (credentials.token) headers.Authorization = `Bearer ${credentials.token}`;
+  return headers;
 }
 
 export function apiUrl(path) {

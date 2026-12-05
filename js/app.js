@@ -12,7 +12,7 @@ import { button, clear, h, icon } from "./dom.js";
 import { formatDay, formatTime } from "./format.js";
 import * as offline from "./offline.js";
 import { closePreview } from "./preview.js";
-import { formatRoute, parseRoute, sameRoute } from "./route.js";
+import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "./route.js";
 import { SESSION_KEY } from "./store.js";
 import * as uploads from "./upload.js";
 
@@ -24,7 +24,7 @@ const state = {
   mode: null, // "user"（Google 登入）或 "link"（公開連結）
   info: null, // ping 的結果：{ google_client_id, login_ready }
   me: null, // { email, role, spaces }
-  link: null, // { name, kind, expires_at }
+  link: null, // { name, kind, access, email, expires_at }
   spaces: [],
   route: parseRoute(location.hash),
   shown: false, // 已經顯示過資料：之後斷線只在頂端顯示橫幅，不把整個畫面換掉
@@ -65,6 +65,8 @@ async function boot() {
     showNotice({ icon: "alert", title: "網頁還沒設定好", message: "js/config.js 的 API_BASE 還沒填阿舍雲公開入口的網址。" });
     return;
   }
+  // 經由連結時先不帶登入憑證：公開的連結用不到它（0.2.0 的服務看到憑證會當成登入的人而打不開連結），
+  // 服務說要登入（不公開的連結）才帶上。
   if (state.route.link) api.useLink(state.route.link);
   else api.useToken(auth.storedSession()?.token);
   if (!state.shown) showLoading("連線中…");
@@ -81,7 +83,29 @@ async function boot() {
 async function bootLink(stale) {
   state.mode = "link";
   state.me = null;
-  const info = await api.request("GET", "/web/v1/link");
+  let info;
+  try {
+    try {
+      info = await api.request("GET", "/web/v1/link", { retryOn401: false });
+    } catch (error) {
+      const token = auth.storedSession()?.token;
+      if (!(error instanceof api.ApiError && error.code === "login_required" && token)) throw error;
+      // 不公開的連結，這個瀏覽器已經登入過：帶著登入憑證再問一次。
+      api.useLink(state.route.link, token);
+      info = await api.request("GET", "/web/v1/link", { retryOn401: false });
+    }
+  } catch (error) {
+    if (stale()) return;
+    // 不公開的連結：沒登入（或登入已失效）就顯示登入畫面，登入後回到這個連結。
+    if (error instanceof api.ApiError && error.status === 401) {
+      if (error.code !== "login_required") auth.clearSession();
+      api.useLink(state.route.link);
+      state.link = null; // 頂端不要留著上一個連結的資訊
+      showLocked({ viaLink: true, message: error.code === "login_required" ? "" : "登入已失效，請重新登入。" });
+      return;
+    }
+    throw error;
+  }
   if (stale()) return;
   offline.rememberSchedule(info.schedule);
   state.link = info;
@@ -203,7 +227,7 @@ function onRouteChange() {
     boot();
     return;
   }
-  if (!sameRoute(next, previous) || !browser.current()) showRoute();
+  if (!sameRoute(next, previous) || !browser.current()) showRoute().catch((error) => bootFailed(error));
 }
 
 async function showRoute() {
@@ -221,6 +245,20 @@ async function showRoute() {
     return;
   }
   if (!state.spaces.some((space) => space.id === route.space)) {
+    // 擁有者點了分享的網址（#space=s<編號>，阿舍雲管理複製給別人的那種）：打開它在雲端硬碟裡的位置。
+    const shareId = state.me?.role === "owner" ? shareIdOf(route.space) : null;
+    if (shareId !== null) {
+      try {
+        const location = await api.request("GET", `/web/v1/shares/${shareId}/location`);
+        navigate(ownerRouteFor(location, route), { replace: true });
+        return;
+      } catch (error) {
+        if (!(error instanceof api.ApiError && error.status === 404)) throw error;
+        toast("找不到這一筆分享，可能已經收回。", { kind: "error" });
+        navigate({ space: null, path: "" }, { replace: true });
+        return;
+      }
+    }
     toast("找不到這個項目，可能已經不再分享給你。", { kind: "error" });
     navigate({ space: null, path: "" }, { replace: true });
     return;
@@ -232,28 +270,34 @@ window.addEventListener("hashchange", onRouteChange);
 
 // ---------------------------------------------------------------- 登入
 
-function showLocked({ message = "" } = {}) {
+function showLocked({ message = "", viaLink = false } = {}) {
   browser.forget();
   state.shown = false;
   renderAccount();
   const slot = h("div", { class: "google-slot" });
   const status = h("p", { class: "login-status", "aria-live": "polite", text: message });
+  // 不公開的連結：任何 Google 帳號都能登入，登入後只看得到這個連結。登入的帳號會被記下（擁有者看得到誰打開過）。
+  const notes = viaLink
+    ? [
+        h("li", { text: "可以用任何 Google 帳號登入。" }),
+        h("li", { text: "擁有者看得到哪些帳號打開過這個連結。" }),
+        h("li", { text: "登入後只看得到這個連結裡的東西。" }),
+      ]
+    : [
+        h("li", { text: "請確認登入的是對方分享時填的那個信箱。" }),
+        h("li", { text: "只有擁有者分享過的 Google 帳號才能登入。" }),
+        h("li", { text: "拿到的是公開連結的話，直接打開那個連結就好，不用登入。" }),
+      ];
   clear(main).append(
     h(
       "section",
       { class: "notice login" },
       h("img", { class: "login-logo", src: "img/icon-192.png", alt: "", width: "96", height: "96" }),
       h("h1", { text: "阿舍雲" }),
-      h("p", { class: "login-lead", text: "請登入以檢視你收到分享的檔案。" }),
+      h("p", { class: "login-lead", text: viaLink ? "這個連結要登入才能看。" : "請登入以檢視你收到分享的檔案。" }),
       slot,
       status,
-      h(
-        "ul",
-        { class: "notice-box login-notes" },
-        h("li", { text: "請確認登入的是對方分享時填的那個信箱。" }),
-        h("li", { text: "只有擁有者分享過的 Google 帳號才能登入。" }),
-        h("li", { text: "拿到的是公開連結的話，直接打開那個連結就好，不用登入。" }),
-      ),
+      h("ul", { class: "notice-box login-notes" }, notes),
     ),
   );
   // 前端的鎖只是外觀：沒登入時服務本來就不給任何資料（每個請求都在服務那邊檢查）。
@@ -286,6 +330,7 @@ async function signIn(credential, status) {
 
 function loginProblem(error) {
   if (error instanceof api.ApiError) {
+    if (error.code === "no_access" && api.currentLink()) return `${error.message}（這個連結可能已經停用或到期）。`;
     if (error.code === "no_access") return `${error.message}。請確認登入的是對方分享時填的那個信箱。`;
     if (error.status === 401) return "Google 登入沒有通過驗證，請再試一次。";
   }
@@ -294,7 +339,7 @@ function loginProblem(error) {
 
 /** 用到一半登入失效（請求被回 401）：跳出重新登入的對話框，換到新的憑證後原本的請求會再送一次。 */
 async function reauthenticate() {
-  const before = state.me?.email;
+  const before = state.me?.email || state.link?.email;
   const session = await auth.reauthenticate({
     clientId: state.info?.google_client_id,
     previousHandler: null,
@@ -335,16 +380,31 @@ function renderAccount() {
   if (state.mode === "link" && state.link) {
     const at = state.link.expires_at;
     const expires = at ? `到 ${formatTime(at)} 為止` : "不會過期";
+    const signedIn = state.link.access === "signed_in";
+    const kind = signedIn ? "不公開連結" : "公開連結";
+    const who = signedIn ? "拿到連結又登入的人" : "拿到連結的人";
     // 手機的頂端放不下完整的日期時間：窄的畫面改顯示短的那一個（CSS 切換）。
     accountBox.append(
       h(
         "span",
-        { class: "chip", title: state.link.role === "editor" ? `拿到連結的人都能看、上傳、刪除（${expires}）` : `拿到連結的人都能看（${expires}）` },
+        { class: "chip", title: state.link.role === "editor" ? `${who}都能看、上傳、刪除（${expires}）` : `${who}都能看（${expires}）` },
         icon("link"),
-        h("span", { class: "chip-long", text: `公開連結 · ${expires}` }),
-        h("span", { class: "chip-short", text: at ? `公開連結 · ${formatDay(at)}到期` : "公開連結" }),
+        h("span", { class: "chip-long", text: `${kind} · ${expires}` }),
+        h("span", { class: "chip-short", text: at ? `${kind} · ${formatDay(at)}到期` : kind }),
       ),
     );
+    if (signedIn && state.link.email) {
+      const trigger = h(
+        "button",
+        { type: "button", class: "account-button", "aria-haspopup": "menu", "aria-expanded": "false", title: state.link.email },
+        h("span", { class: "avatar", "aria-hidden": "true", text: state.link.email.trim().charAt(0).toUpperCase() }),
+        h("span", { class: "account-email", text: state.link.email }),
+      );
+      trigger.addEventListener("click", () => {
+        showMenu(trigger, [{ icon: "info", text: state.link.email, onclick: () => {} }, null, { icon: "logout", text: "登出", onclick: () => signOut() }]);
+      });
+      accountBox.append(trigger);
+    }
     return;
   }
   const session = auth.storedSession();

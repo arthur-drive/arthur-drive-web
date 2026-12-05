@@ -29,7 +29,7 @@ arthur-drive/                外層，本身不部署
 
 ```
 瀏覽器 ── 網頁（https://<帳號>.github.io/…，只有靜態檔）
-   │  fetch：Authorization: Bearer <登入憑證>，或公開連結的 X-Arthur-Link
+   │  fetch：Authorization: Bearer <登入憑證>，或連結的 X-Arthur-Link（不公開的連結兩個都帶）
    ▼
 https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲服務的公開入口（127.0.0.1:47422）
 ```
@@ -48,6 +48,11 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 - 所有請求走同一個包裝：遇到 401（登入失效）就請你重新登入一次，成功後自動重送同一個請求；同時有好幾個請求遇到 401 也只跳一次登入。不做定時的靜默更新。
 - 畫面上的鎖只是外觀，真正的關卡在服務：每個請求服務都現查權限，收回分享後對方的下一個請求就被拒絕。
 - Google 用戶端 ID 不寫在網頁裡，而是從服務的 `GET /web/v1/ping` 拿（在阿舍雲管理裡設定），換用戶端不必改網頁。
+- 連結有兩種。公開連結不用登入；不公開連結打開時服務回 401 `login_required`，網頁顯示「這個連結要登入才能看」的登入畫面（任何 Google 帳號都能登入，畫面上寫明擁有者看得到誰打開過），登入時把連結一起送給 `POST /web/v1/auth/login`，沒被分享任何東西的帳號也登入得了，登入後回到同一個連結。之後的請求同時帶連結與登入憑證，頂端顯示「不公開連結」與登入的帳號、可以登出。
+
+### 檔案清單
+
+- 清單有「類型」欄：服務照 Windows 檔案總管算好的字（例如「PDF 文件」，清單回應的 `type_name`），網頁不自己猜；可以照類型排序（資料夾一樣在前面，同類型照名稱）。手機上欄位放不下時，類型、時間、大小放在名稱下面那一行。
 
 ### 不在線上：6 秒連不到就照實說
 
@@ -69,6 +74,8 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 ### 網址：位置放在 `#` 後面
 
 網址的格式是 `#space=<空間>&path=<位置>`；公開連結是 `#link=<隨機碼>&path=<位置>`。`#` 後面的部分不會送到 GitHub，所以公開連結的隨機碼與檔案位置都不會出現在 GitHub 的紀錄裡；網頁呼叫服務時，公開連結的隨機碼放在 `X-Arthur-Link` 標頭裡，不放在網址。
+
+擁有者打開分享的網址（`#space=s<編號>`，阿舍雲管理複製給別人的那種）時，網頁向服務問那筆分享在雲端硬碟裡的位置，改成打開那裡，不顯示「找不到」；分享已經收回時才說找不到。
 
 ### 安全上的取捨
 
@@ -202,7 +209,7 @@ arthur-drive/                outer folder, not deployed itself
 
 ```
 browser ── web app (https://<account>.github.io/…, static files only)
-   │  fetch: Authorization: Bearer <session token>, or X-Arthur-Link for a public link
+   │  fetch: Authorization: Bearer <session token>, or X-Arthur-Link for a link (both for an unlisted link)
    ▼
 https://<host name>.<tailnet>.ts.net (Tailscale Funnel) ─▶ the arthur-drive service's public entrance (127.0.0.1:47422)
 ```
@@ -221,6 +228,11 @@ https://<host name>.<tailnet>.ts.net (Tailscale Funnel) ─▶ the arthur-drive 
 - Every request goes through one wrapper: on a 401 (session no longer valid) it asks you to sign in again once and then resends the same request automatically; several requests hitting 401 together still produce only one sign-in prompt. There is no periodic silent refresh.
 - The lock on screen is cosmetic; the real gate is the service, which checks permissions on every request, so a revoked share fails on the other person's very next request.
 - The Google client ID is not written into the web app; it comes from the service's `GET /web/v1/ping` (set in the manager), so switching clients needs no change to the web app.
+- There are two kinds of link. A public link needs no sign-in; opening an unlisted link gets 401 `login_required` from the service, and the web app shows a sign-in screen saying the link needs a sign-in (any Google account works, and the screen says the owner can see who opened it). The sign-in sends the link along to `POST /web/v1/auth/login`, so an account with nothing shared with it can still sign in, and you return to the same link. Later requests carry both the link and the session token, and the top bar shows "不公開連結" (unlisted link) with the signed-in account and a sign-out option.
+
+### The file list
+
+- The list has a "類型" (Type) column: the word the service works out the way Windows File Explorer does (such as "PDF 文件", the listing's `type_name`); the web app doesn't guess. It can be sorted by type (folders still first, and names within a type). On phones, where the columns don't fit, the type, time and size go on the line under the name.
 
 ### Offline: say so after 6 seconds without an answer
 
@@ -242,6 +254,8 @@ If the first request (a ping) gets no answer within 6 seconds, the offline scree
 ### Addresses: the location goes after `#`
 
 The address format is `#space=<space>&path=<location>`; a public link is `#link=<random code>&path=<location>`. The part after `#` is never sent to GitHub, so neither a public link's code nor file locations show up in GitHub's logs; when the web app calls the service, a public link's code travels in the `X-Arthur-Link` header, not in the URL.
+
+When the owner opens a share's address (`#space=s<id>`, the kind the manager copies for others), the web app asks the service where that share is in the drive and opens it there instead of saying it can't be found; it only says so when the share has been revoked.
 
 ### Security trade-offs
 

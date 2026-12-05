@@ -95,10 +95,13 @@ export async function promptOnce(clientId) {
 
 /** 拿 Google 的憑證換阿舍雲的登入憑證。換到就存起來，之後的請求都帶它。 */
 export async function exchange(credential) {
-  const reply = await api.request("POST", "/web/v1/auth/login", { json: { credential }, auth: false, retryOn401: false });
+  // 經由不公開的連結登入時把連結一起送：沒有被分享任何東西的帳號，只有這樣才登入得了（登入後也只看得到那條連結）。
+  const link = api.currentLink();
+  const json = link ? { credential, link } : { credential };
+  const reply = await api.request("POST", "/web/v1/auth/login", { json, auth: false, retryOn401: false });
   const session = { token: reply.token, email: reply.email, name: reply.name || "" };
   store.save("session", session);
-  api.useToken(session.token);
+  api.setToken(session.token);
   return session;
 }
 

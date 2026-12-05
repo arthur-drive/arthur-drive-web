@@ -6,10 +6,10 @@ import * as api from "../js/api.js";
 import { roleNote } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
-import { filterEntries, normalizeSort, sortEntries, toggleSort } from "../js/listing.js";
+import { filterEntries, normalizeSort, sortEntries, toggleSort, typeName } from "../js/listing.js";
 import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js";
 import { decodeText, kindIcon } from "../js/preview.js";
-import { formatRoute, parseRoute, sameRoute } from "../js/route.js";
+import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js";
 import * as store from "../js/store.js";
 import { readDrop, readFolderInput } from "../js/upload.js";
 
@@ -247,6 +247,21 @@ test("sortEntries：照大小、時間排，一樣的照名稱 A→Z（不跟著
   same(names(sortEntries(ENTRIES, { key: "mtime", dir: -1 })), ["dirA", "dirB", "file2.txt", "a.txt", "B.txt", "file1.txt", "file10.txt"]);
 });
 
+test("sortEntries：照類型排（服務算好的類型名稱），資料夾仍在前面，同類型照名稱", () => {
+  // 類型名稱跟著 Windows 的語言與裝的程式；這裡用同一種文字，不去測中英文誰排前面（那是 Intl.Collator 的事）。
+  const typed = [
+    { type: "file", name: "b.pdf", type_name: "PDF Document" },
+    { type: "file", name: "a.txt", type_name: "Text Document" },
+    { type: "dir", name: "相片", type_name: "資料夾" },
+    { type: "file", name: "a.pdf", type_name: "PDF Document" },
+  ];
+  same(names(sortEntries(typed, { key: "type", dir: 1 })), ["相片", "a.pdf", "b.pdf", "a.txt"]);
+  same(names(sortEntries(typed, { key: "type", dir: -1 })), ["相片", "a.txt", "a.pdf", "b.pdf"]);
+  eq(typeName({ type: "file", name: "x" }), "檔案", "舊版的服務沒給類型時");
+  eq(typeName({ type: "dir", name: "x" }), "資料夾");
+  same(toggleSort({ key: "name", dir: 1 }, "type"), { key: "type", dir: 1 }, "類型先 A→Z");
+});
+
 test("sortEntries：不改動原本的陣列", () => {
   const before = names(ENTRIES);
   sortEntries(ENTRIES, { key: "size", dir: 1 });
@@ -292,6 +307,16 @@ test("formatRoute：組回網址，parseRoute 讀回來一樣", () => {
     same(parseRoute(formatRoute({ space: "drive", path })), { link: null, space: "drive", path }, path);
     same(parseRoute(formatRoute({ link: "L", path })), { link: "L", space: "link", path }, path);
   }
+});
+
+test("shareIdOf、ownerRouteFor：分享的網址（#space=s12）給擁有者時改成雲端硬碟裡的位置", () => {
+  same(parseRoute("#space=s12"), { link: null, space: "s12", path: "" }, "阿舍雲管理複製的分享網址");
+  eq(shareIdOf("s12"), 12);
+  eq(shareIdOf("drive"), null);
+  eq(shareIdOf("s0"), null);
+  eq(shareIdOf("s12x"), null);
+  same(ownerRouteFor({ space: "drive", path: "相片/2026" }, { space: "s12", path: "" }), { space: "drive", path: "相片/2026" });
+  same(ownerRouteFor({ space: "drive", path: "相片" }, { space: "s12", path: "夏天" }), { space: "drive", path: "相片/夏天" });
 });
 
 test("sameRoute", () => {
@@ -476,14 +501,20 @@ test("describeError、isBusy：給人看的一句話", () => {
   ok(!api.isBusy(new api.OfflineError("network")), "離線不是忙碌");
 });
 
-test("authHeaders：登入憑證與公開連結只會有一個", () => {
+test("authHeaders：自己的登入只帶憑證；經由連結帶連結，不公開的連結登入後再加憑證", () => {
   try {
     api.useToken("t");
     same(api.authHeaders(), { Authorization: "Bearer t" });
     api.useLink("c");
-    same(api.authHeaders(), { "X-Arthur-Link": "c" });
+    same(api.authHeaders(), { "X-Arthur-Link": "c" }, "公開連結不用登入");
+    api.useLink("c", "t2");
+    same(api.authHeaders(), { "X-Arthur-Link": "c", Authorization: "Bearer t2" }, "不公開的連結：兩個都帶");
+    api.setToken("t3");
+    eq(api.currentLink(), "c", "重新登入只換憑證，經由的連結不變");
+    same(api.authHeaders(), { "X-Arthur-Link": "c", Authorization: "Bearer t3" });
     api.useToken(null);
     same(api.authHeaders(), {});
+    eq(api.currentLink(), null);
   } finally {
     api.useToken(null);
   }

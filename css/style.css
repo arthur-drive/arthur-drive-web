@@ -605,7 +605,7 @@ button.crumb:hover {
 .list-head,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px 96px 44px;
+  grid-template-columns: minmax(0, 1fr) 150px 160px 96px 44px;
   align-items: center;
   padding: 0 8px;
 }
@@ -700,6 +700,7 @@ button.crumb:hover {
   font-size: 12px;
 }
 
+.row-type,
 .row-mtime,
 .row-size,
 .row-role {
@@ -707,6 +708,11 @@ button.crumb:hover {
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.row-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .shares .row {
@@ -1349,6 +1355,7 @@ button.crumb:hover {
     min-height: 58px;
   }
 
+  .row-type,
   .row-mtime,
   .row-size {
     display: none;

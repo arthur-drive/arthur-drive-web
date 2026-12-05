@@ -7,7 +7,7 @@ import * as api from "./api.js";
 import { closeMenu, confirmDialog, folderPicker, promptDialog, showMenu, toast } from "./dialogs.js";
 import { button, clear, h, icon } from "./dom.js";
 import { baseName, formatBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js";
-import { filterEntries, normalizeSort, sortEntries, toggleSort } from "./listing.js";
+import { filterEntries, normalizeSort, sortEntries, toggleSort, typeName } from "./listing.js";
 import { kindIcon, openPreview, renderPreview } from "./preview.js";
 import * as store from "./store.js";
 import * as uploads from "./upload.js";
@@ -298,7 +298,13 @@ function drawHead() {
       active ? icon(sort.dir === 1 ? "arrow-up" : "arrow-down", "sort-mark") : null,
     );
   };
-  clear(head).append(column("name", "名稱"), column("mtime", "修改時間"), column("size", "大小"), h("span", { class: "col col-more" }));
+  clear(head).append(
+    column("name", "名稱"),
+    column("type", "類型"),
+    column("mtime", "修改時間"),
+    column("size", "大小"),
+    h("span", { class: "col col-more" }),
+  );
 }
 
 function visibleEntries() {
@@ -330,7 +336,9 @@ function drawRows() {
   for (const entry of entries) {
     const entryPath = joinPath(path, entry.name);
     const isDir = entry.type === "dir";
-    const meta = isDir ? formatTime(entry.mtime) : `${formatTime(entry.mtime)} · ${formatBytes(entry.size)}`;
+    // 手機上欄位放不下：類型、時間、大小放在名稱下面那一行。
+    const kind = typeName(entry);
+    const meta = isDir ? `${kind} · ${formatTime(entry.mtime)}` : `${kind} · ${formatTime(entry.mtime)} · ${formatBytes(entry.size)}`;
     const typeIcon = isDir ? icon("folder", "type-dir") : icon(kindIcon(entry.preview), `type-${entry.preview || "file"}`);
     const text = h("span", { class: "row-text" }, h("span", { class: "row-name", text: entry.name, title: entry.name }), h("span", { class: "row-sub", text: meta }));
     const main = isDir
@@ -347,6 +355,7 @@ function drawRows() {
         "li",
         { class: `row ${isDir ? "is-dir" : "is-file"}` },
         main,
+        h("span", { class: "row-type", text: kind, title: kind }),
         h("span", { class: "row-mtime", text: formatTime(entry.mtime) }),
         h("span", { class: "row-size", text: isDir ? "—" : formatBytes(entry.size) }),
         more,

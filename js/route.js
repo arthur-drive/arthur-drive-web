@@ -24,6 +24,17 @@ export function formatRoute({ link = null, space = null, path = "" } = {}) {
   return text ? `#${text}` : "#";
 }
 
+/** 分享的空間（s12）→ 分享的編號；不是分享的空間回 null。 */
+export function shareIdOf(space) {
+  const match = /^s([1-9][0-9]*)$/.exec(String(space || ""));
+  return match ? Number(match[1]) : null;
+}
+
+/** 擁有者打開分享的網址時，改成打開那筆分享在雲端硬碟裡的位置（後面的子路徑接上去）。 */
+export function ownerRouteFor(location, route) {
+  return { space: location.space, path: [location.path, route.path].filter(Boolean).join("/") };
+}
+
 export function sameRoute(a, b) {
   return (a?.link || null) === (b?.link || null) && (a?.space || null) === (b?.space || null) && (a?.path || "") === (b?.path || "");
 }

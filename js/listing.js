@@ -2,7 +2,7 @@
 
 const collator = new Intl.Collator("zh-Hant-TW", { numeric: true, sensitivity: "base" });
 
-export const SORT_KEYS = ["name", "mtime", "size"];
+export const SORT_KEYS = ["name", "type", "mtime", "size"];
 
 export function normalizeSort(sort) {
   const key = SORT_KEYS.includes(sort?.key) ? sort.key : "name";
@@ -20,11 +20,17 @@ export function sortEntries(entries, sort) {
     if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
     let diff;
     if (key === "size") diff = (a.size ?? 0) - (b.size ?? 0);
+    else if (key === "type") diff = collator.compare(typeName(a), typeName(b));
     else if (key === "mtime") diff = Date.parse(a.mtime) - Date.parse(b.mtime);
     else diff = collator.compare(a.name, b.name);
     if (diff) return diff * dir; // NaN（沒有時間）也當成一樣
     return collator.compare(a.name, b.name);
   });
+}
+
+/** 類型名稱（服務照 Windows 檔案總管算好的，例如「PDF 文件」）；舊版的服務沒給時用「檔案」「資料夾」。 */
+export function typeName(entry) {
+  return entry?.type_name || (entry?.type === "dir" ? "資料夾" : "檔案");
 }
 
 /** 目前資料夾裡名稱含有這段文字的（不分大小寫、全形半形照原樣）。 */
@@ -37,5 +43,5 @@ export function filterEntries(entries, query) {
 export function toggleSort(sort, key) {
   const current = normalizeSort(sort);
   if (current.key === key) return { key, dir: -current.dir };
-  return { key, dir: key === "name" ? 1 : -1 }; // 時間、大小先看新的、大的
+  return { key, dir: key === "name" || key === "type" ? 1 : -1 }; // 時間、大小先看新的、大的
 }
