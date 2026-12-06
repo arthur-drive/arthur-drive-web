@@ -1486,3 +1486,51 @@ button.crumb:hover {
     grid-template-columns: 40px minmax(0, 1fr) 44px;
   }
 }
+
+/* ---------------------------------------------------------------- 往下層找 */
+
+.input.filter {
+  width: 210px;
+}
+
+.search-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 10px;
+}
+
+.search-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.list.searching .row {
+  grid-template-columns: minmax(0, 1fr) 150px 160px 96px 44px;
+}
+
+.row-where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-more {
+  padding: 16px;
+}
+
+@media (max-width: 720px) {
+  .list.searching .row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .shares .row-type,
+  .shares .row-mtime,
+  .shares .row-size {
+    display: none;
+  }
+}

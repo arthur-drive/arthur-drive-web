@@ -1,5 +1,5 @@
 // 檔案清單：資料夾瀏覽、麵包屑、排序、過濾、預覽、下載、資料夾資訊；可以編輯的人另外有上傳、建資料夾、
-// 改名、移動、刪除，以及一次選好幾個刪除。
+// 改名、移動、刪除，以及一次選好幾個刪除。搜尋框打字只過濾這一層，按 Enter 往所有子資料夾找。
 //
 // 畫面上看得到哪些按鈕，照服務回的 role（owner／editor／viewer）決定；這只是外觀，
 // 真正的關卡在服務：每個請求都重新檢查權限。
@@ -22,6 +22,7 @@ let loadGeneration = 0;
 let sort = normalizeSort(store.load("sort"));
 let fileCleanup = () => {};
 let refreshTimer = null;
+let topSearch = null; // 最上層正在跑的搜尋（換了畫面或重新搜尋時，舊的結果不畫）
 
 /**
  * ctx：main（放畫面的元素）、mode()（"user"／"link"）、spaces()、linkCode()、navigate(route)、
@@ -76,10 +77,12 @@ export const TOP_NAME = "阿舍雲端硬碟";
 /** 被分享的人的最上面一層：分享給他的項目都列在這裡。 */
 export function showSpaces(spaces) {
   forget();
+  const token = {};
+  topSearch = token;
   const list = h("ul", { class: "rows" });
+  const shareRows = [];
   for (const space of spaces) {
-    list.append(
-      h(
+    const li = h(
         "li",
         { class: "row" },
         h(
@@ -89,16 +92,55 @@ export function showSpaces(spaces) {
           h("span", { class: "row-text" }, h("span", { class: "row-name", text: space.name }), h("span", { class: "row-sub", text: ROLE_NAMES[space.role] || "" })),
         ),
         h("span", { class: "row-role", text: ROLE_NAMES[space.role] || "" }),
-      ),
-    );
+      );
+    shareRows.push({ li, name: space.name });
+    list.append(li);
   }
+  const filterInput = searchInput();
+  const results = h("ul", { class: "rows", hidden: true });
+  const shares = h("div", { class: "list shares" }, list, results);
+  const note = h("div", { class: "search-note", hidden: true });
+  const endSearch = () => {
+    topSearch = token; // 還在跑的搜尋回來時不要畫
+    note.hidden = true;
+    results.hidden = true;
+    list.hidden = false;
+    shares.classList.remove("searching");
+  };
+  filterInput.addEventListener("input", () => {
+    endSearch();
+    const needle = filterInput.value.trim().normalize("NFC").toLocaleLowerCase();
+    for (const { li, name } of shareRows) li.hidden = Boolean(needle) && !name.normalize("NFC").toLocaleLowerCase().includes(needle);
+  });
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    const query = filterInput.value.trim();
+    if (!query) return;
+    for (const { li } of shareRows) li.hidden = false;
+    const mine = {};
+    topSearch = mine;
+    list.hidden = true;
+    results.hidden = false;
+    shares.classList.add("searching");
+    searchEverywhere(spaces, query, { isCurrent: () => topSearch === mine && results.isConnected, results, note, onClear: () => {
+      filterInput.value = "";
+      endSearch();
+    } });
+  });
   clear(ctx.main).append(
     h(
       "section",
       { class: "browser" },
-      h("div", { class: "toolbar" }, h("nav", { class: "crumbs", "aria-label": "目前的位置" }, h("span", { class: "crumb current", text: TOP_NAME }))),
+      h(
+        "div",
+        { class: "toolbar" },
+        h("nav", { class: "crumbs", "aria-label": "目前的位置" }, h("span", { class: "crumb current", text: TOP_NAME })),
+        h("div", { class: "actions" }, h("label", { class: "filter-box" }, icon("search"), filterInput)),
+      ),
       h("p", { class: "muted intro", text: "這些是別人用阿舍雲分享給你的檔案與資料夾。" }),
-      h("div", { class: "list shares" }, list),
+      note,
+      shares,
     ),
   );
 }
@@ -230,13 +272,7 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
   const role = listing.role;
   const writable = canWrite(role);
   const rows = h("ul", { class: "rows" });
-  const filterInput = h("input", {
-    class: "input filter",
-    type: "search",
-    placeholder: "在這個資料夾裡找",
-    "aria-label": "在這個資料夾裡找名稱",
-    autocomplete: "off",
-  });
+  const filterInput = searchInput();
   filterInput.value = filter;
   const fileInput = h("input", { type: "file", multiple: true, hidden: true });
   const folderInput = h("input", { type: "file", hidden: true, webkitdirectory: true });
@@ -267,6 +303,7 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
 
   const head = h("div", { class: "list-head", role: "presentation" });
   const list = h("div", { class: writable ? "list selectable" : "list" }, head, rows);
+  const searchNote = h("div", { class: "search-note", hidden: true });
   const here = path ? baseName(path) : spaceInfo(space)?.name || "這裡";
   const overlay = h("div", { class: "drop-overlay", hidden: true }, icon("upload", "big"), h("p", { text: `放開就上傳到「${here}」` }));
   const section = h(
@@ -274,6 +311,7 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
     { class: "browser" },
     h("div", { class: "toolbar" }, crumbsFor(space, path), actions, selectBar),
     role !== "owner" ? h("p", { class: "role-note" }, icon(role === "editor" ? "edit" : "eye"), h("span", { text: roleNote(role, listing.quota) })) : null,
+    searchNote,
     list,
     overlay,
     fileInput,
@@ -298,11 +336,19 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
     rowsByName: new Map(),
     headCheck: null,
     deleting: false,
+    searchNote,
+    search: null, // { query, token, results, truncated }：往下層找的結果取代清單
   };
   clear(ctx.main).append(section);
 
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    searchHere(filterInput.value);
+  });
   filterInput.addEventListener("input", () => {
     view.filter = filterInput.value;
+    endSearchHere();
     // 過濾掉的項目不留在選取裡：看不到的東西不該被一起刪掉。
     const visible = new Set(visibleEntries().map((entry) => entry.name));
     for (const name of [...view.selected]) if (!visible.has(name)) view.selected.delete(name);
@@ -391,7 +437,14 @@ function drawRows() {
     return;
   }
   if (!entries.length) {
-    rows.append(h("li", { class: "list-empty" }, h("p", { text: `沒有名稱含有「${view.filter.trim()}」的項目` })));
+    rows.append(
+      h(
+        "li",
+        { class: "list-empty" },
+        h("p", { text: `這一層沒有名稱含有「${view.filter.trim()}」的項目` }),
+        h("p", { class: "muted", text: "按 Enter 往所有子資料夾找。" }),
+      ),
+    );
     updateSelection();
     return;
   }
@@ -566,7 +619,7 @@ function menuFor(entry, entryPath, files) {
   const items = [];
   if (entry.type === "dir") {
     items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, entryPath)) });
-    items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(entry, entryPath) });
+    items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(space, entry, entryPath) });
   } else {
     items.push({ icon: "eye", text: "預覽", onclick: () => preview(files, files.indexOf(entry)) });
     items.push({ icon: "download", text: "下載", onclick: () => download(space, entryPath) });
@@ -583,11 +636,10 @@ function menuFor(entry, entryPath, files) {
 }
 
 /** 資料夾資訊：先開視窗，大小與內含的數目由服務掃完再補上（大的資料夾要一陣子）。 */
-async function folderInfo(entry, entryPath) {
-  const { space, path } = view;
+async function folderInfo(space, entry, entryPath) {
   const location = [];
   if (ctx.mode() === "link" || space !== "drive") location.push(TOP_NAME);
-  location.push(spaceInfo(space)?.name || "…", ...splitPath(path));
+  location.push(spaceInfo(space)?.name || "…", ...splitPath(parentPath(entryPath)));
   const size = h("dd", { text: "計算中…" });
   const count = h("dd", { text: "計算中…" });
   infoDialog({
@@ -608,6 +660,195 @@ async function folderInfo(entry, entryPath) {
     size.textContent = `算不出來：${api.describeError(error)}`;
     count.textContent = "—";
   }
+}
+
+// ---------------------------------------------------------------- 往下層找
+
+function searchInput() {
+  return h("input", {
+    class: "input filter",
+    type: "search",
+    placeholder: "搜尋（Enter 往下層找）",
+    title: "打字只看這一層；按 Enter 往所有子資料夾找",
+    "aria-label": "搜尋名稱：打字只看這一層，按 Enter 往所有子資料夾找",
+    enterkeyhint: "search",
+    autocomplete: "off",
+  });
+}
+
+/** 搜尋結果的「所在位置」：相對於開始找的資料夾（base）的上一層；就在 base 裡的寫「（這裡）」。prefix 是最上層搜尋時的分享名稱。 */
+export function resultLocation(path, base, prefix = "") {
+  const rest = splitPath(parentPath(path)).slice(splitPath(base).length);
+  const parts = prefix ? [prefix, ...rest] : rest;
+  return parts.length ? parts.join(" / ") : "（這裡）";
+}
+
+export const SEARCH_TRUNCATED = "結果太多，只列出前 200 筆；請把字打得更完整，或到下一層資料夾再找。";
+
+function searchUrl(space, path, query) {
+  return `${api.spaceUrl(space, "search", path)}?q=${encodeURIComponent(query)}`;
+}
+
+/** 在目前的資料夾往下層找。 */
+async function searchHere(value) {
+  const query = value.trim();
+  if (!view || !query) return;
+  const { space, path } = view;
+  clearSelection();
+  const token = {};
+  view.search = { query, token, results: null, truncated: false };
+  drawSearchHere();
+  let found;
+  try {
+    found = await api.request("GET", searchUrl(space, path, query));
+  } catch (error) {
+    if (view?.search?.token !== token) return;
+    endSearchHere();
+    actionFailed(error, "搜尋");
+    return;
+  }
+  if (view?.search?.token !== token) return;
+  view.search.results = found.results.map((item) => ({ space, item }));
+  view.search.truncated = Boolean(found.truncated);
+  drawSearchHere();
+}
+
+function endSearchHere() {
+  if (!view?.search) return;
+  view.search = null;
+  view.searchNote.hidden = true;
+  view.head.hidden = false;
+  view.list.classList.remove("searching");
+  drawRows();
+}
+
+function drawSearchHere() {
+  const { search, space, path, rows, head, list, searchNote } = view;
+  closeMenu();
+  view.rowsByName = new Map();
+  head.hidden = true;
+  list.classList.add("searching");
+  const here = path ? baseName(path) : spaceInfo(space)?.name || "這裡";
+  drawResults(rows, searchNote, {
+    title: `在「${here}」裡找「${search.query}」`,
+    results: search.results,
+    truncated: search.truncated,
+    locate: (result) => resultLocation(result.item.path, path),
+    onClear: () => {
+      view.filterInput.value = "";
+      view.filter = "";
+      endSearchHere();
+    },
+  });
+}
+
+/** 被分享的人在最上層找：每個資料夾分享各找一次，檔案分享直接比對名稱，結果合在一起。 */
+async function searchEverywhere(spaces, query, { isCurrent, results, note, onClear }) {
+  const draw = (found, truncated) =>
+    drawResults(results, note, {
+      title: `在「${TOP_NAME}」裡找「${query}」`,
+      results: found,
+      truncated,
+      locate: (result) => (result.item.path ? resultLocation(result.item.path, "", spaceInfo(result.space)?.name || "…") : TOP_NAME),
+      onClear,
+    });
+  draw(null, false);
+  const needle = query.normalize("NFC").toLocaleLowerCase();
+  const replies = await Promise.allSettled(
+    spaces.map((space) => {
+      if (space.kind !== "dir") {
+        const hit = space.name.normalize("NFC").toLocaleLowerCase().includes(needle);
+        return Promise.resolve({ results: hit ? [{ name: space.name, path: "", type: "file", type_name: typeName({ name: space.name, type: "file" }), share: true }] : [], truncated: false });
+      }
+      return api.request("GET", searchUrl(space.id, "", query));
+    }),
+  );
+  if (!isCurrent()) return;
+  const found = [];
+  let truncated = false;
+  const failures = [];
+  replies.forEach((reply, index) => {
+    if (reply.status === "rejected") {
+      failures.push({ space: spaces[index], error: reply.reason });
+      return;
+    }
+    truncated ||= Boolean(reply.value.truncated);
+    for (const item of reply.value.results) found.push({ space: spaces[index].id, item });
+  });
+  if (failures.length === spaces.length && failures.length) {
+    onClear();
+    actionFailed(failures[0].error, "搜尋");
+    return;
+  }
+  if (failures.length) toast(`有 ${failures.length} 個分享沒找成（例如「${failures[0].space.name}」：${api.describeError(failures[0].error)}）`, { kind: "error", timeout: 10000 });
+  draw(found, truncated);
+}
+
+/** 畫搜尋結果：上面一行標題與「清除搜尋」，清單每列是名稱與所在位置。 */
+function drawResults(rows, note, { title, results, truncated, locate, onClear }) {
+  clear(note).append(
+    h("span", { class: "search-title", text: results ? `${title}：${results.length} 筆` : `${title}…` }),
+    button({ icon: "close", text: "清除搜尋", onclick: onClear }),
+  );
+  note.hidden = false;
+  clear(rows);
+  if (!results) {
+    rows.append(h("li", { class: "list-empty" }, h("p", { text: "搜尋中…" })));
+    return;
+  }
+  if (!results.length) {
+    rows.append(h("li", { class: "list-empty" }, icon("search", "big"), h("p", { text: "找不到名稱含有這段文字的項目" })));
+    return;
+  }
+  for (const result of results) rows.append(resultRow(result, locate(result), results));
+  if (truncated) rows.append(h("li", { class: "list-empty search-more" }, h("p", { text: SEARCH_TRUNCATED })));
+}
+
+function resultRow(result, location, results) {
+  const { space, item } = result;
+  const isDir = item.type === "dir";
+  const kind = typeName(item);
+  const typeIcon = isDir ? icon("folder", "type-dir") : icon(kindIcon(item.preview), `type-${item.preview || "file"}`);
+  const text = h("span", { class: "row-text" }, h("span", { class: "row-name", text: item.name, title: item.name }), h("span", { class: "row-where", text: location, title: location }));
+  // 同一個空間的檔案可以在預覽裡左右切換；分享的檔案本身（最上層找到的）直接打開它的頁面。
+  const files = results.filter((other) => other.space === space && other.item.type === "file" && !other.item.share);
+  const showPreview = () =>
+    openPreview({
+      space,
+      files: files.map((other) => other.item),
+      index: Math.max(0, files.indexOf(result)),
+      onDownload: (file) => download(space, file.path),
+    });
+  const main =
+    isDir || item.share
+      ? h("a", { class: "row-main", href: hrefFor(routeFor(space, item.path)) }, typeIcon, text)
+      : h("button", { type: "button", class: "row-main", onclick: showPreview }, typeIcon, text);
+  const more = button({ icon: "more", label: `「${item.name}」的動作`, kind: "icon row-more" });
+  more.setAttribute("aria-haspopup", "menu");
+  more.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const items = [];
+    if (isDir) {
+      items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, item.path)) });
+      items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(space, item, item.path) });
+    } else if (item.share) {
+      items.push({ icon: "eye", text: "打開", onclick: () => ctx.navigate(routeFor(space, "")) });
+    } else {
+      items.push({ icon: "eye", text: "預覽", onclick: showPreview });
+      items.push({ icon: "download", text: "下載", onclick: () => download(space, item.path) });
+    }
+    if (item.path) items.push({ icon: "move", text: "打開所在資料夾", onclick: () => ctx.navigate(routeFor(space, parentPath(item.path))) });
+    showMenu(more, items);
+  });
+  return h(
+    "li",
+    { class: `row ${isDir ? "is-dir" : "is-file"}` },
+    main,
+    h("span", { class: "row-type", text: kind, title: kind }),
+    h("span", { class: "row-mtime", text: formatTime(item.mtime) }),
+    h("span", { class: "row-size", text: isDir || item.size === undefined ? "—" : formatBytes(item.size) }),
+    more,
+  );
 }
 
 function preview(files, index) {

@@ -3,7 +3,7 @@
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
 import * as api from "../js/api.js";
-import { roleNote } from "../js/browser.js";
+import { SEARCH_TRUNCATED, resultLocation, roleNote } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js";
@@ -124,6 +124,15 @@ test("rangeBetween：Shift＋點一下選中間的全部，往上往下都可以
   same(rangeBetween(["a", "b", "c", "d"], "d", "b"), ["b", "c", "d"]);
   same(rangeBetween(["a", "b"], "不在了", "a"), ["a"], "起點被過濾掉時只選點的那一個");
   same(rangeBetween(["a", "b"], "a", "不在"), []);
+});
+
+test("resultLocation：搜尋結果寫相對於開始找的資料夾的位置；最上層找的前面加分享名稱", () => {
+  eq(resultLocation("相片/2026/春/a.jpg", "相片"), "2026 / 春");
+  eq(resultLocation("相片/a.jpg", "相片"), "（這裡）");
+  eq(resultLocation("a.jpg", ""), "（這裡）");
+  eq(resultLocation("2026/a.jpg", "", "家族共用"), "家族共用 / 2026");
+  eq(resultLocation("a.jpg", "", "家族共用"), "家族共用");
+  eq(SEARCH_TRUNCATED.includes("200"), true, "跟服務的上限一樣");
 });
 
 test("formatBytes：不是數字、負數、無限大時是空的", () => {
