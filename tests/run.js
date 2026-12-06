@@ -3,7 +3,7 @@
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
 import * as api from "../js/api.js";
-import { SEARCH_TRUNCATED, resultLocation, roleNote } from "../js/browser.js";
+import { SEARCH_TRUNCATED, resultLocation, roleNote, settleLimited } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js";
@@ -124,6 +124,24 @@ test("rangeBetween：Shift＋點一下選中間的全部，往上往下都可以
   same(rangeBetween(["a", "b", "c", "d"], "d", "b"), ["b", "c", "d"]);
   same(rangeBetween(["a", "b"], "不在了", "a"), ["a"], "起點被過濾掉時只選點的那一個");
   same(rangeBetween(["a", "b"], "a", "不在"), []);
+});
+
+test("settleLimited：同時最多跑 limit 個，結果照原本的順序，失敗的不影響其他", async () => {
+  let running = 0;
+  let peak = 0;
+  const replies = await settleLimited([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+    running += 1;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5 + (n % 3) * 5));
+    running -= 1;
+    if (n === 4) throw new Error("四");
+    return n * 10;
+  });
+  eq(peak, 3);
+  same(replies.map((r) => r.status), ["fulfilled", "fulfilled", "fulfilled", "rejected", "fulfilled", "fulfilled", "fulfilled"]);
+  eq(replies[6].value, 70);
+  eq(replies[3].reason.message, "四");
+  eq((await settleLimited([], 3, async () => 1)).length, 0);
 });
 
 test("resultLocation：搜尋結果寫相對於開始找的資料夾的位置；最上層找的前面加分享名稱", () => {

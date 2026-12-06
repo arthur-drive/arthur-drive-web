@@ -17,6 +17,7 @@ const ROLE_NAMES = { owner: "擁有者", editor: "可以編輯", viewer: "只能
 const REFRESH_AFTER_UPLOAD_MS = 800;
 const STATS_TIMEOUT = 5 * 60 * 1000;
 const SEARCH_LIMIT = 200; // 跟服務一次最多回的筆數一樣
+const SEARCH_PARALLEL = 3; // 最上層搜尋同時找幾個分享
 
 let ctx = null;
 let view = null; // { space, path, listing, filter, ... 畫面元素 }
@@ -25,6 +26,9 @@ let sort = normalizeSort(store.load("sort"));
 let fileCleanup = () => {};
 let refreshTimer = null;
 let topSearch = null; // 最上層正在跑的搜尋（換了畫面或重新搜尋時，舊的結果不畫）
+// 正在批次刪除：{ space, path, text }。放在模組裡而不是 view 上：背景重新整理會換掉 view，
+// 刪除卻還在跑，不能讓新畫面以為沒在刪（按鈕又能按、進度不見）。
+let deleteJob = null;
 
 /**
  * ctx：main（放畫面的元素）、mode()（"user"／"link"）、spaces()、linkCode()、navigate(route)、
@@ -179,9 +183,10 @@ export async function open(space, path, { quiet = false } = {}) {
   // 慢的回應不能蓋掉之後才打開的位置（使用者可能已經點進別的資料夾了）。
   if (generation !== loadGeneration) return;
   const filter = sameLocation ? view.filter : "";
-  // 背景重新整理時保留選取（還在清單裡的才留）；換了位置就重新開始。
+  // 背景重新整理時保留選取（還在清單裡的才留）與往下層找的結果；換了位置就重新開始。
   const selected = sameLocation && view.selected ? view.selected : new Set();
-  if (listing.type === "dir") renderFolder(space, path, listing, filter, selected);
+  const search = sameLocation ? view.search : null;
+  if (listing.type === "dir") renderFolder(space, path, listing, filter, selected, search);
   else renderFile(space, path, listing);
 }
 
@@ -278,7 +283,7 @@ function crumbsFor(space, path) {
 
 // ---------------------------------------------------------------- 資料夾
 
-function renderFolder(space, path, listing, filter, selected = new Set()) {
+function renderFolder(space, path, listing, filter, selected = new Set(), search = null) {
   fileCleanup();
   fileCleanup = () => {};
   const role = listing.role;
@@ -356,9 +361,9 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
     anchor: null,
     rowsByName: new Map(),
     headCheck: null,
-    deleting: false,
+    deleting: Boolean(deleteJob && deleteJob.space === space && deleteJob.path === path),
     searchNote,
-    search: null, // { query, token, results, truncated }：往下層找的結果取代清單
+    search: null, // { query, token, results, truncated }：往下層找的結果取代清單（下面接回重新整理前的）
   };
   clear(ctx.main).append(section);
 
@@ -388,6 +393,10 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
   if (writable) enableDrop(section, overlay);
   drawHead();
   drawRows();
+  if (search) {
+    view.search = search; // 同一個物件：還在跑的搜尋回來時 token 對得上，照樣畫上去
+    drawSearchHere();
+  }
 }
 
 function drawHead() {
@@ -565,7 +574,7 @@ function updateSelection() {
   view.list.classList.toggle("selecting", count > 0);
   view.actions.hidden = count > 0;
   view.selectBar.hidden = count === 0;
-  if (!view.deleting) view.selectCount.textContent = `已選 ${count} 項`;
+  view.selectCount.textContent = view.deleting && deleteJob ? deleteJob.text : `已選 ${count} 項`;
   for (const button of view.selectBar.querySelectorAll("button")) button.disabled = view.deleting;
   for (const [name, { li, box }] of view.rowsByName) {
     const on = view.selected.has(name);
@@ -583,7 +592,7 @@ function updateSelection() {
 
 /** 刪除選取的項目：一個一個送，有失敗的不中斷，最後一起說。連不上或身分失效時就停。 */
 async function deleteSelected() {
-  if (!view || view.deleting) return;
+  if (!view || view.deleting || deleteJob) return;
   const { space, path, listing } = view;
   const chosen = listing.entries.filter((entry) => view.selected.has(entry.name));
   if (!chosen.length) return;
@@ -595,15 +604,17 @@ async function deleteSelected() {
     confirm: "刪除",
     danger: true,
   });
-  if (!ok || !view || view.space !== space || view.path !== path) return;
+  if (!ok || !view || view.space !== space || view.path !== path || deleteJob) return;
   const here = () => view && view.space === space && view.path === path;
+  deleteJob = { space, path, text: `刪除中 1 / ${chosen.length}` };
   view.deleting = true;
   updateSelection();
   let done = 0;
   let stopped = null;
   const failed = [];
   for (const [index, entry] of chosen.entries()) {
-    if (here()) view.selectCount.textContent = `刪除中 ${index + 1} / ${chosen.length}`;
+    deleteJob.text = `刪除中 ${index + 1} / ${chosen.length}`;
+    if (here()) view.selectCount.textContent = deleteJob.text;
     try {
       await api.request("DELETE", api.spaceUrl(space, "entries", joinPath(path, entry.name)));
       done += 1;
@@ -615,6 +626,7 @@ async function deleteSelected() {
       failed.push({ name: entry.name, reason: api.describeError(error) });
     }
   }
+  deleteJob = null;
   if (here()) {
     view.deleting = false;
     clearSelection();
@@ -674,8 +686,10 @@ async function folderInfo(space, entry, entryPath) {
   try {
     const stats = await api.request("GET", api.spaceUrl(space, "stats", entryPath), { timeout: STATS_TIMEOUT });
     if (!size.isConnected) return;
-    size.textContent = `${formatBytes(stats.size)}（${formatExactBytes(stats.size)}）`;
-    count.textContent = countText(stats);
+    // 服務掃太久會先停（truncated）：數字是「至少」。
+    const atLeast = stats.truncated ? "至少 " : "";
+    size.textContent = `${atLeast}${formatBytes(stats.size)}（${formatExactBytes(stats.size)}）`;
+    count.textContent = `${atLeast}${countText(stats)}`;
   } catch (error) {
     if (!size.isConnected) return;
     const why = error instanceof api.OfflineError && error.reason === "timeout" ? "花太久了" : api.describeError(error);
@@ -757,7 +771,10 @@ function drawSearchHere() {
     truncated: search.truncated,
     locate: (result) => resultLocation(result.item.path, path),
     role: () => view.listing.role,
-    rerun: () => searchHere(search.query),
+    // 改名、搬移、刪除完再找一次：只在還是同一個搜尋時（使用者可能已經換了資料夾或清掉搜尋）。
+    rerun: () => {
+      if (view?.search === search) searchHere(search.query);
+    },
     onClear: () => {
       view.filterInput.value = "";
       view.filter = "";
@@ -785,15 +802,14 @@ async function searchEverywhere(spaces, query, { isCurrent, results, note, onCle
     });
   draw(null, false);
   const needle = query.normalize("NFC").toLocaleLowerCase();
-  const replies = await Promise.allSettled(
-    spaces.map((space) => {
-      if (space.kind !== "dir") {
-        const hit = space.name.normalize("NFC").toLocaleLowerCase().includes(needle);
-        return Promise.resolve({ results: hit ? [{ name: space.name, path: "", type: "file", type_name: typeName({ name: space.name, type: "file" }), share: true }] : [], truncated: false });
-      }
-      return api.request("GET", searchUrl(space.id, "", query));
-    }),
-  );
+  // 分享很多時不要一次全送：同時最多 SEARCH_PARALLEL 個，服務那邊每個都要掃磁碟。
+  const replies = await settleLimited(spaces, SEARCH_PARALLEL, (space) => {
+    if (space.kind !== "dir") {
+      const hit = space.name.normalize("NFC").toLocaleLowerCase().includes(needle);
+      return Promise.resolve({ results: hit ? [{ name: space.name, path: "", type: "file", type_name: typeName({ name: space.name, type: "file" }), share: true }] : [], truncated: false });
+    }
+    return api.request("GET", searchUrl(space.id, "", query));
+  });
   if (!isCurrent()) return;
   let found = [];
   let truncated = false;
@@ -818,6 +834,24 @@ async function searchEverywhere(spaces, query, { isCurrent, results, note, onCle
     truncated = true;
   }
   draw(found, truncated);
+}
+
+/** 跟 Promise.allSettled 一樣（結果照原本的順序），但同時最多跑 limit 個。 */
+export async function settleLimited(items, limit, run) {
+  const replies = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      try {
+        replies[index] = { status: "fulfilled", value: await run(items[index]) };
+      } catch (reason) {
+        replies[index] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return replies;
 }
 
 /** 畫搜尋結果：上面一行標題與「清除搜尋」，清單每列是名稱與所在位置。 */
