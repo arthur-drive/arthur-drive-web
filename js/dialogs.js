@@ -117,6 +117,26 @@ export function promptDialog({ title, label, value = "", confirm = "確定", val
 }
 
 /**
+ * 一張資訊表（資料夾資訊）。rows：[[標題, 文字或元素]]；元素之後可以再改內容（例如「計算中…」換成結果）。
+ * 按「關閉」或 Esc 關掉。
+ */
+export function infoDialog({ title, rows }) {
+  const ids = dialogIds();
+  const list = h("dl", { class: "info-list", id: ids.message });
+  for (const [label, value] of rows) {
+    list.append(h("dt", { text: label }), value instanceof Node ? value : h("dd", { text: value }));
+  }
+  return openDialog({
+    ids,
+    title,
+    describedBy: ids.message,
+    content: list,
+    actions: (finish) => [button({ text: "關閉", kind: "primary", type: "submit" })],
+    onSubmit: (finish) => finish(true),
+  });
+}
+
+/**
  * 幾個選項擇一（例如同名的檔案要覆蓋還是略過）。remember 有給的話多一個「之後都這樣」的勾選框。
  * 回傳 { value, remember }，取消時回傳 null。
  */

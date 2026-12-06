@@ -1,13 +1,14 @@
-// 檔案清單：資料夾瀏覽、麵包屑、排序、過濾、預覽、下載、上傳，擁有者另外有建資料夾、改名、移動。
+// 檔案清單：資料夾瀏覽、麵包屑、排序、過濾、預覽、下載、資料夾資訊；可以編輯的人另外有上傳、建資料夾、
+// 改名、移動、刪除，以及一次選好幾個刪除。
 //
 // 畫面上看得到哪些按鈕，照服務回的 role（owner／editor／viewer）決定；這只是外觀，
 // 真正的關卡在服務：每個請求都重新檢查權限。
 
 import * as api from "./api.js";
-import { closeMenu, confirmDialog, folderPicker, promptDialog, showMenu, toast } from "./dialogs.js";
+import { closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js";
 import { button, clear, h, icon } from "./dom.js";
-import { baseName, formatBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js";
-import { filterEntries, normalizeSort, sortEntries, toggleSort, typeName } from "./listing.js";
+import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js";
 import { kindIcon, openPreview, renderPreview } from "./preview.js";
 import * as store from "./store.js";
 import * as uploads from "./upload.js";
@@ -28,6 +29,12 @@ let refreshTimer = null;
  */
 export function init(context) {
   ctx = context;
+  // Esc：取消選取。開著對話框或選單時 Esc 是關掉它們，不動選取。
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !view?.selected?.size || view.deleting) return;
+    if (document.querySelector("dialog[open], .menu")) return;
+    clearSelection();
+  });
 }
 
 export function current() {
@@ -118,7 +125,9 @@ export async function open(space, path, { quiet = false } = {}) {
   // 慢的回應不能蓋掉之後才打開的位置（使用者可能已經點進別的資料夾了）。
   if (generation !== loadGeneration) return;
   const filter = sameLocation ? view.filter : "";
-  if (listing.type === "dir") renderFolder(space, path, listing, filter);
+  // 背景重新整理時保留選取（還在清單裡的才留）；換了位置就重新開始。
+  const selected = sameLocation && view.selected ? view.selected : new Set();
+  if (listing.type === "dir") renderFolder(space, path, listing, filter, selected);
   else renderFile(space, path, listing);
 }
 
@@ -215,7 +224,7 @@ function crumbsFor(space, path) {
 
 // ---------------------------------------------------------------- 資料夾
 
-function renderFolder(space, path, listing, filter) {
+function renderFolder(space, path, listing, filter, selected = new Set()) {
   fileCleanup();
   fileCleanup = () => {};
   const role = listing.role;
@@ -245,25 +254,58 @@ function renderFolder(space, path, listing, filter) {
     actions.append(button({ icon: "folder-plus", text: "新資料夾", onclick: () => makeFolder() }));
   }
   actions.append(button({ icon: "refresh", label: "重新整理", kind: "icon", onclick: () => refresh({ quiet: false }) }));
+  // 選了東西時，工具列右邊換成這一列。
+  const selectCount = h("span", { class: "select-count", "aria-live": "polite" });
+  const selectBar = h(
+    "div",
+    { class: "select-bar", hidden: true },
+    selectCount,
+    button({ icon: "check", text: "全選", onclick: () => selectAllVisible() }),
+    button({ icon: "trash", text: "刪除", kind: "danger", onclick: () => deleteSelected() }),
+    button({ icon: "close", label: "取消選取", kind: "icon", onclick: () => clearSelection() }),
+  );
 
   const head = h("div", { class: "list-head", role: "presentation" });
+  const list = h("div", { class: writable ? "list selectable" : "list" }, head, rows);
   const here = path ? baseName(path) : spaceInfo(space)?.name || "這裡";
   const overlay = h("div", { class: "drop-overlay", hidden: true }, icon("upload", "big"), h("p", { text: `放開就上傳到「${here}」` }));
   const section = h(
     "section",
     { class: "browser" },
-    h("div", { class: "toolbar" }, crumbsFor(space, path), actions),
+    h("div", { class: "toolbar" }, crumbsFor(space, path), actions, selectBar),
     role !== "owner" ? h("p", { class: "role-note" }, icon(role === "editor" ? "edit" : "eye"), h("span", { text: roleNote(role, listing.quota) })) : null,
-    h("div", { class: "list" }, head, rows),
+    list,
     overlay,
     fileInput,
     folderInput,
   );
-  view = { space, path, listing, filter, rows, head, section, filterInput };
+  const names = new Set(listing.entries.map((entry) => entry.name));
+  view = {
+    space,
+    path,
+    listing,
+    filter,
+    rows,
+    head,
+    list,
+    section,
+    filterInput,
+    actions,
+    selectBar,
+    selectCount,
+    selected: writable ? new Set([...selected].filter((name) => names.has(name))) : new Set(),
+    anchor: null,
+    rowsByName: new Map(),
+    headCheck: null,
+    deleting: false,
+  };
   clear(ctx.main).append(section);
 
   filterInput.addEventListener("input", () => {
     view.filter = filterInput.value;
+    // 過濾掉的項目不留在選取裡：看不到的東西不該被一起刪掉。
+    const visible = new Set(visibleEntries().map((entry) => entry.name));
+    for (const name of [...view.selected]) if (!visible.has(name)) view.selected.delete(name);
     drawRows();
   });
   fileInput.addEventListener("change", () => {
@@ -302,13 +344,26 @@ function drawHead() {
       active ? icon(sort.dir === 1 ? "arrow-up" : "arrow-down", "sort-mark") : null,
     );
   };
+  view.headCheck = null;
+  let check = null;
+  if (canWrite(view.listing.role)) {
+    const box = h("input", { type: "checkbox", "aria-label": "全選" });
+    box.addEventListener("click", () => {
+      if (allVisibleSelected()) clearSelection();
+      else selectAllVisible();
+    });
+    view.headCheck = box;
+    check = h("label", { class: "col col-check" }, box);
+  }
   clear(head).append(
+    check,
     column("name", "名稱"),
     column("type", "類型"),
     column("mtime", "修改時間"),
     column("size", "大小"),
     h("span", { class: "col col-more" }),
   );
+  updateSelection();
 }
 
 function visibleEntries() {
@@ -317,8 +372,10 @@ function visibleEntries() {
 
 function drawRows() {
   const { rows, listing, space, path } = view;
+  const writable = canWrite(listing.role);
   closeMenu();
   clear(rows);
+  view.rowsByName = new Map();
   const entries = visibleEntries();
   if (!listing.entries.length) {
     rows.append(
@@ -330,10 +387,12 @@ function drawRows() {
         canWrite(listing.role) ? h("p", { class: "muted", text: "把檔案拖進這裡，或按「上傳」。" }) : null,
       ),
     );
+    updateSelection();
     return;
   }
   if (!entries.length) {
     rows.append(h("li", { class: "list-empty" }, h("p", { text: `沒有名稱含有「${view.filter.trim()}」的項目` })));
+    updateSelection();
     return;
   }
   const files = entries.filter((entry) => entry.type === "file");
@@ -348,24 +407,157 @@ function drawRows() {
     const main = isDir
       ? h("a", { class: "row-main", href: hrefFor(routeFor(space, entryPath)) }, typeIcon, text)
       : h("button", { type: "button", class: "row-main", onclick: () => preview(files, files.indexOf(entry)) }, typeIcon, text);
+    // Ctrl／⌘＋點一下：多選；Shift＋點一下：連續選。不打開。
+    if (writable) {
+      main.addEventListener("click", (event) => {
+        if (!(event.metaKey || event.ctrlKey || event.shiftKey)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        toggleSelected(entry.name, event.shiftKey);
+      }, true); // capture：比檔案列本身的「預覽」先處理
+    }
+    let check = null;
+    let box = null;
+    if (writable) {
+      box = h("input", { type: "checkbox", "aria-label": `選取「${entry.name}」` });
+      // 不能 preventDefault：取消 click 會讓瀏覽器在事件結束後把勾選狀態改回去，蓋掉 updateSelection 畫的。
+      box.addEventListener("click", (event) => toggleSelected(entry.name, event.shiftKey));
+      check = h("label", { class: "row-check" }, box);
+    }
     const more = button({ icon: "more", label: `「${entry.name}」的動作`, kind: "icon row-more" });
     more.setAttribute("aria-haspopup", "menu");
     more.addEventListener("click", (event) => {
       event.stopPropagation();
       showMenu(more, menuFor(entry, entryPath, files));
     });
-    rows.append(
-      h(
-        "li",
-        { class: `row ${isDir ? "is-dir" : "is-file"}` },
-        main,
+    const li = h(
+      "li",
+      { class: `row ${isDir ? "is-dir" : "is-file"}` },
+      check,
+      main,
         h("span", { class: "row-type", text: kind, title: kind }),
         h("span", { class: "row-mtime", text: formatTime(entry.mtime) }),
-        h("span", { class: "row-size", text: isDir ? "—" : formatBytes(entry.size) }),
-        more,
-      ),
+      h("span", { class: "row-size", text: isDir ? "—" : formatBytes(entry.size) }),
+      more,
     );
+    rows.append(li);
+    if (box) view.rowsByName.set(entry.name, { li, box });
   }
+  updateSelection();
+}
+
+// ---------------------------------------------------------------- 一次選好幾個（目前只用來刪除）
+
+function visibleNames() {
+  return visibleEntries().map((entry) => entry.name);
+}
+
+function allVisibleSelected() {
+  const names = visibleNames();
+  return names.length > 0 && names.every((name) => view.selected.has(name));
+}
+
+function toggleSelected(name, range) {
+  if (!view || view.deleting) return;
+  if (range && view.anchor !== null) {
+    for (const item of rangeBetween(visibleNames(), view.anchor, name)) view.selected.add(item);
+  } else if (view.selected.has(name)) {
+    view.selected.delete(name);
+  } else {
+    view.selected.add(name);
+  }
+  view.anchor = name;
+  updateSelection();
+}
+
+function selectAllVisible() {
+  if (!view || view.deleting) return;
+  for (const name of visibleNames()) view.selected.add(name);
+  updateSelection();
+}
+
+function clearSelection() {
+  if (!view?.selected) return;
+  view.selected.clear();
+  view.anchor = null;
+  updateSelection();
+}
+
+/** 把選取的狀態畫到畫面上：勾選框、反白、工具列換成選取列。 */
+function updateSelection() {
+  if (!view?.selectBar) return;
+  const count = view.selected.size;
+  view.list.classList.toggle("selecting", count > 0);
+  view.actions.hidden = count > 0;
+  view.selectBar.hidden = count === 0;
+  if (!view.deleting) view.selectCount.textContent = `已選 ${count} 項`;
+  for (const button of view.selectBar.querySelectorAll("button")) button.disabled = view.deleting;
+  for (const [name, { li, box }] of view.rowsByName) {
+    const on = view.selected.has(name);
+    box.checked = on;
+    box.disabled = view.deleting;
+    li.classList.toggle("selected", on);
+  }
+  if (view.headCheck) {
+    const all = allVisibleSelected();
+    view.headCheck.checked = all;
+    view.headCheck.indeterminate = count > 0 && !all;
+    view.headCheck.disabled = view.deleting || !visibleNames().length;
+  }
+}
+
+/** 刪除選取的項目：一個一個送，有失敗的不中斷，最後一起說。連不上或身分失效時就停。 */
+async function deleteSelected() {
+  if (!view || view.deleting) return;
+  const { space, path, listing } = view;
+  const chosen = listing.entries.filter((entry) => view.selected.has(entry.name));
+  if (!chosen.length) return;
+  const folders = chosen.filter((entry) => entry.type === "dir").length;
+  const owner = listing.role === "owner";
+  const ok = await confirmDialog({
+    title: `要刪除 ${chosen.length} 個項目嗎？`,
+    message: `${countText({ folders, files: chosen.length - folders })}${folders ? "（資料夾連同裡面所有的東西）" : ""}會移到阿舍雲的垃圾桶，${owner ? "可以在阿舍雲管理的「垃圾桶」救回" : "擁有者救得回來"}。`,
+    confirm: "刪除",
+    danger: true,
+  });
+  if (!ok || !view || view.space !== space || view.path !== path) return;
+  const here = () => view && view.space === space && view.path === path;
+  view.deleting = true;
+  updateSelection();
+  let done = 0;
+  let stopped = null;
+  const failed = [];
+  for (const [index, entry] of chosen.entries()) {
+    if (here()) view.selectCount.textContent = `刪除中 ${index + 1} / ${chosen.length}`;
+    try {
+      await api.request("DELETE", api.spaceUrl(space, "entries", joinPath(path, entry.name)));
+      done += 1;
+    } catch (error) {
+      if (error instanceof api.OfflineError || (error instanceof api.ApiError && (error.status === 401 || error.code === "link_invalid"))) {
+        stopped = error;
+        break;
+      }
+      failed.push({ name: entry.name, reason: api.describeError(error) });
+    }
+  }
+  if (here()) {
+    view.deleting = false;
+    clearSelection();
+  }
+  if (stopped) {
+    if (done) toast(`已把 ${done} 個項目移到垃圾桶，其餘的沒有刪`, { kind: "info" });
+    actionFailed(stopped, "刪除");
+    if (!(stopped instanceof api.ApiError)) refresh();
+    return;
+  }
+  if (!failed.length) {
+    toast(`已把 ${done} 個項目移到垃圾桶`, { kind: "success" });
+  } else {
+    const first = failed[0];
+    const more = failed.length > 1 ? `等 ${failed.length} 個` : "";
+    toast(`已刪除 ${done} 個，「${first.name}」${more}沒刪成：${first.reason}`, { kind: "error", timeout: 10000 });
+  }
+  refresh();
 }
 
 function menuFor(entry, entryPath, files) {
@@ -374,6 +566,7 @@ function menuFor(entry, entryPath, files) {
   const items = [];
   if (entry.type === "dir") {
     items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, entryPath)) });
+    items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(entry, entryPath) });
   } else {
     items.push({ icon: "eye", text: "預覽", onclick: () => preview(files, files.indexOf(entry)) });
     items.push({ icon: "download", text: "下載", onclick: () => download(space, entryPath) });
@@ -387,6 +580,34 @@ function menuFor(entry, entryPath, files) {
     items.push({ icon: "trash", text: "刪除", danger: true, onclick: () => deleteEntry(entry, entryPath) });
   }
   return items;
+}
+
+/** 資料夾資訊：先開視窗，大小與內含的數目由服務掃完再補上（大的資料夾要一陣子）。 */
+async function folderInfo(entry, entryPath) {
+  const { space, path } = view;
+  const location = [];
+  if (ctx.mode() === "link" || space !== "drive") location.push(TOP_NAME);
+  location.push(spaceInfo(space)?.name || "…", ...splitPath(path));
+  const size = h("dd", { text: "計算中…" });
+  const count = h("dd", { text: "計算中…" });
+  infoDialog({
+    title: "資料夾資訊",
+    rows: [
+      ["名稱", entry.name],
+      ["位置", location.join(" / ")],
+      ["大小", size],
+      ["內含", count],
+      ["修改時間", formatTime(entry.mtime)],
+    ],
+  });
+  try {
+    const stats = await api.request("GET", api.spaceUrl(space, "stats", entryPath));
+    size.textContent = `${formatBytes(stats.size)}（${formatExactBytes(stats.size)}）`;
+    count.textContent = countText(stats);
+  } catch (error) {
+    size.textContent = `算不出來：${api.describeError(error)}`;
+    count.textContent = "—";
+  }
 }
 
 function preview(files, index) {

@@ -2,7 +2,7 @@
 
 ## arthur-drive-web — 阿舍雲網頁
 
-阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；可以編輯的人（擁有者，或分享時給了編輯權限的人）另外可以上傳資料夾、建資料夾、改名、移動、刪除，路徑最上面一層都叫「阿舍雲端硬碟」（被分享的人在這層看到分享給他的項目），拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，可以做的跟可以編輯的人一樣，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
+阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案，看資料夾資訊（總大小、裡面有幾個資料夾與檔案）；可以編輯的人（擁有者，或分享時給了編輯權限的人）另外可以上傳資料夾、建資料夾、改名、移動、刪除，也能一次勾選好幾個一起刪除，路徑最上面一層都叫「阿舍雲端硬碟」（被分享的人在這層看到分享給他的項目），拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，可以做的跟可以編輯的人一樣，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
 
 - **[專案報告](#專案報告)**：為什麼放在 GitHub Pages、登入怎麼做、離線與上傳下載的設計、安全上的取捨，以及已知限制。
 - **[架設 SOP](#架設-sop)**：設定公開入口的網址、在自己電腦上測試、跑測試、放上 GitHub Pages。
@@ -107,7 +107,7 @@ arthur-drive-web/
 │  ├─ app.js           啟動、網址與畫面切換、帳號選單、登出
 │  ├─ auth.js          Google 登入元件、換登入憑證、重新登入
 │  ├─ api.js           所有請求的包裝：逾時、401 重新登入後重送、錯誤分類
-│  ├─ browser.js       資料夾與檔案畫面、建資料夾、改名、移動、刪除、下載
+│  ├─ browser.js       資料夾與檔案畫面、建資料夾、改名、移動、刪除（含一次選好幾個）、資料夾資訊、下載
 │  ├─ upload.js        上傳佇列：預檢、送內容、重試、拖放與資料夾
 │  ├─ preview.js       預覽圖片、文字、影音、PDF
 │  ├─ offline.js       離線畫面與照上線時段再試
@@ -182,7 +182,7 @@ export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 
 ## arthur-drive-web — The arthur-drive Web App
 
-The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; anyone who can edit (the owner, or people given edit access) can also upload folders, create folders, rename, move and delete, and the top of the path is always 「阿舍雲端硬碟」 (people you share with see their shared items at that level), anyone holding a public link can view and download without signing in, and anyone holding an unlisted link can view or edit, as the link allows, after signing in with any Google account (when the owner sets a folder's unlisted link to "edit", they can do what an editor can, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
+The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud and see folder details (total size, how many folders and files inside); anyone who can edit (the owner, or people given edit access) can also upload folders, create folders, rename, move and delete (several at once by ticking them), and the top of the path is always 「阿舍雲端硬碟」 (people you share with see their shared items at that level), anyone holding a public link can view and download without signing in, and anyone holding an unlisted link can view or edit, as the link allows, after signing in with any Google account (when the owner sets a folder's unlisted link to "edit", they can do what an editor can, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
 
 - **[Project Report](#project-report)**: why it lives on GitHub Pages, how sign-in works, the design of offline handling, uploads and downloads, the security trade-offs, and the known limitations.
 - **[Setup Guide](#setup-guide)**: setting the public entrance address, testing on your own PC, running the tests, publishing on GitHub Pages.
@@ -287,7 +287,7 @@ arthur-drive-web/
 │  ├─ app.js           start-up, addresses and screen switching, account menu, sign-out
 │  ├─ auth.js          Google's sign-in component, exchanging for a session token, signing in again
 │  ├─ api.js           the wrapper for every request: timeouts, resend after re-sign-in on 401, error classes
-│  ├─ browser.js       folder and file screens, create folder, rename, move, delete, download
+│  ├─ browser.js       folder and file screens, create folder, rename, move, delete (incl. several at once), folder details, download
 │  ├─ upload.js        upload queue: precheck, sending content, retries, drag and drop, folders
 │  ├─ preview.js       previews of images, text, audio/video, PDF
 │  ├─ offline.js       the offline screen and retrying by the online hours

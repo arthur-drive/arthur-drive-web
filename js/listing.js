@@ -45,3 +45,12 @@ export function toggleSort(sort, key) {
   if (current.key === key) return { key, dir: -current.dir };
   return { key, dir: key === "name" || key === "type" ? 1 : -1 }; // 時間、大小先看新的、大的
 }
+
+/** Shift＋點一下：清單（目前看得到的順序）裡從 from 到 to 的名稱，含兩端。from 不在清單裡時只有 to。 */
+export function rangeBetween(names, from, to) {
+  const end = names.indexOf(to);
+  if (end < 0) return [];
+  const start = names.indexOf(from);
+  if (start < 0) return [to];
+  return names.slice(Math.min(start, end), Math.max(start, end) + 1);
+}

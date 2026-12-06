@@ -6,7 +6,7 @@ import * as api from "../js/api.js";
 import { roleNote } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
-import { filterEntries, normalizeSort, sortEntries, toggleSort, typeName } from "../js/listing.js";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js";
 import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js";
 import { decodeText, kindIcon } from "../js/preview.js";
 import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js";
@@ -108,6 +108,22 @@ test("roleNote：檢視、編輯；可以編輯的公開連結另外寫資料夾
   eq(roleNote("editor"), "你可以在這裡上傳檔案與資料夾、新增資料夾、改名、搬移、刪除。");
   eq(roleNote("editor", { limit: 1024 ** 3, used: 1536 * 1024 }), "你可以在這裡上傳檔案與資料夾、新增資料夾、改名、搬移、刪除。這個資料夾最多放 1.0 GB，已經用了 1.5 MB（刪掉的檔案也算在內）。");
   eq(roleNote("editor", { limit: null, used: 0 }), "你可以在這裡上傳檔案與資料夾、新增資料夾、改名、搬移、刪除。", "上限壞掉時不寫");
+});
+
+test("countText、formatExactBytes：資料夾資訊與一次刪好幾個的數目", () => {
+  eq(format.countText({ folders: 12, files: 3456 }), "12 個資料夾、3,456 個檔案");
+  eq(format.countText({ folders: 0, files: 1 }), "1 個檔案");
+  eq(format.countText({ folders: 2, files: 0 }), "2 個資料夾");
+  eq(format.countText({}), "空的");
+  eq(format.formatExactBytes(3456789012), "3,456,789,012 位元組");
+  eq(format.formatExactBytes(-1), "");
+});
+
+test("rangeBetween：Shift＋點一下選中間的全部，往上往下都可以", () => {
+  same(rangeBetween(["a", "b", "c", "d"], "b", "d"), ["b", "c", "d"]);
+  same(rangeBetween(["a", "b", "c", "d"], "d", "b"), ["b", "c", "d"]);
+  same(rangeBetween(["a", "b"], "不在了", "a"), ["a"], "起點被過濾掉時只選點的那一個");
+  same(rangeBetween(["a", "b"], "a", "不在"), []);
 });
 
 test("formatBytes：不是數字、負數、無限大時是空的", () => {

@@ -30,6 +30,20 @@ export function formatBytes(count) {
   return "";
 }
 
+/** 精確的位元組數，加千分位：3,456,789,012 位元組。資料夾資訊裡跟 formatBytes 的約略值放在一起。 */
+export function formatExactBytes(count) {
+  if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return "";
+  return `${count.toLocaleString("en-US")} 位元組`;
+}
+
+/** 資料夾與檔案的數目：「12 個資料夾、345 個檔案」；是 0 的那一種不寫，兩種都沒有時是「空的」。 */
+export function countText({ folders = 0, files = 0 } = {}) {
+  const parts = [];
+  if (folders > 0) parts.push(`${folders.toLocaleString("en-US")} 個資料夾`);
+  if (files > 0) parts.push(`${files.toLocaleString("en-US")} 個檔案`);
+  return parts.length ? parts.join("、") : "空的";
+}
+
 function toDate(value) {
   if (value === null || value === undefined || value === "") return null; // new Date(null) 是 1970 年，不是「沒有」
   const date = value instanceof Date ? value : new Date(value);
