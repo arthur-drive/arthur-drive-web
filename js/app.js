@@ -27,6 +27,7 @@ const state = {
   link: null, // { name, kind, access, email, expires_at }
   spaces: [],
   route: parseRoute(location.hash),
+  openedOnlySpace: false, // 只被分享一個項目時，剛登入已經自動打開過它（之後點回最上層就停在清單）
   shown: false, // 已經顯示過資料：之後斷線只在頂端顯示橫幅，不把整個畫面換掉
 };
 let bootGeneration = 0;
@@ -237,7 +238,9 @@ async function showRoute() {
     return;
   }
   if (!route.space) {
-    if (state.spaces.length === 1) {
+    // 只被分享一個項目的人，剛登入時直接打開它；之後從路徑點回「阿舍雲端硬碟」就停在清單。
+    if (state.spaces.length === 1 && !state.openedOnlySpace) {
+      state.openedOnlySpace = true;
       navigate({ space: state.spaces[0].id, path: "" }, { replace: true });
       return;
     }

@@ -52,7 +52,7 @@ function spaceInfo(space) {
 /** 不是擁有者時，清單上方的說明。可以編輯的連結另外說資料夾的上限（服務算的，刪掉的檔案在垃圾桶清掉之前也算）。 */
 export function roleNote(role, quota) {
   if (role !== "editor") return "你可以檢視與下載這裡的檔案。";
-  const base = "你可以上傳、覆蓋、刪除這裡的檔案。";
+  const base = "你可以在這裡上傳檔案與資料夾、新增資料夾、改名、搬移、刪除。";
   if (!quota || !Number.isFinite(quota.limit)) return base;
   return `${base}這個資料夾最多放 ${formatBytes(quota.limit)}，已經用了 ${formatBytes(quota.used)}（刪掉的檔案也算在內）。`;
 }
@@ -61,9 +61,12 @@ function canWrite(role) {
   return role === "owner" || role === "editor";
 }
 
-// ---------------------------------------------------------------- 「與我共用」
+// ---------------------------------------------------------------- 最上面一層「阿舍雲端硬碟」
 
-/** 被分享好幾個項目的人，登入後先看到的清單。 */
+/** 路徑最上面那一層的名稱：大家用的都是擁有者的雲端，所以不叫「我的」或「與我共用」。擁有者那層的名稱是服務給的（同一個字）。 */
+export const TOP_NAME = "阿舍雲端硬碟";
+
+/** 被分享的人的最上面一層：分享給他的項目都列在這裡。 */
 export function showSpaces(spaces) {
   forget();
   const list = h("ul", { class: "rows" });
@@ -86,7 +89,7 @@ export function showSpaces(spaces) {
     h(
       "section",
       { class: "browser" },
-      h("div", { class: "toolbar" }, h("nav", { class: "crumbs", "aria-label": "目前的位置" }, h("span", { class: "crumb current", text: "與我共用" }))),
+      h("div", { class: "toolbar" }, h("nav", { class: "crumbs", "aria-label": "目前的位置" }, h("span", { class: "crumb current", text: TOP_NAME }))),
       h("p", { class: "muted intro", text: "這些是別人用阿舍雲分享給你的檔案與資料夾。" }),
       h("div", { class: "list shares" }, list),
     ),
@@ -194,7 +197,9 @@ function showLoadError(error, space, path, keepList) {
 
 function crumbsFor(space, path) {
   const items = [];
-  if (ctx.mode() === "user" && space !== "drive" && ctx.spaces().length > 1) items.push({ name: "與我共用", route: { space: null, path: "" } });
+  if (ctx.mode() === "user" && space !== "drive") items.push({ name: TOP_NAME, route: { space: null, path: "" } });
+  // 拿連結進來的人沒有「分享給我的項目」可以列：最上面照樣寫「阿舍雲端硬碟」，但不能點。
+  if (ctx.mode() === "link") items.push({ name: TOP_NAME, route: null });
   items.push({ name: spaceInfo(space)?.name || "…", route: routeFor(space, "") });
   const segments = splitPath(path);
   segments.forEach((name, index) => items.push({ name, route: routeFor(space, segments.slice(0, index + 1).join("/")) }));
@@ -202,6 +207,7 @@ function crumbsFor(space, path) {
   items.forEach((item, index) => {
     if (index > 0) nav.append(icon("chevron-right", "crumb-sep"));
     if (index === items.length - 1) nav.append(h("span", { class: "crumb current", "aria-current": "page", text: item.name, title: item.name }));
+    else if (!item.route) nav.append(h("span", { class: "crumb", text: item.name, title: item.name }));
     else nav.append(h("a", { class: "crumb", href: hrefFor(item.route), text: item.name, title: item.name }));
   });
   return nav;
@@ -214,7 +220,6 @@ function renderFolder(space, path, listing, filter) {
   fileCleanup = () => {};
   const role = listing.role;
   const writable = canWrite(role);
-  const owner = role === "owner";
   const rows = h("ul", { class: "rows" });
   const filterInput = h("input", {
     class: "input filter",
@@ -230,16 +235,15 @@ function renderFolder(space, path, listing, filter) {
   if (writable) {
     const uploadButton = button({ icon: "upload", text: "上傳", kind: "primary" });
     uploadButton.addEventListener("click", () => {
-      if (!owner) return fileInput.click();
       showMenu(uploadButton, [
         { icon: "file", text: "上傳檔案", onclick: () => fileInput.click() },
         { icon: "folder", text: "上傳資料夾", onclick: () => folderInput.click() },
       ]);
     });
-    uploadButton.setAttribute("aria-haspopup", owner ? "menu" : "false");
+    uploadButton.setAttribute("aria-haspopup", "menu");
     actions.append(uploadButton);
+    actions.append(button({ icon: "folder-plus", text: "新資料夾", onclick: () => makeFolder() }));
   }
-  if (owner) actions.append(button({ icon: "folder-plus", text: "新資料夾", onclick: () => makeFolder() }));
   actions.append(button({ icon: "refresh", label: "重新整理", kind: "icon", onclick: () => refresh({ quiet: false }) }));
 
   const head = h("div", { class: "list-head", role: "presentation" });
@@ -374,12 +378,11 @@ function menuFor(entry, entryPath, files) {
     items.push({ icon: "eye", text: "預覽", onclick: () => preview(files, files.indexOf(entry)) });
     items.push({ icon: "download", text: "下載", onclick: () => download(space, entryPath) });
   }
-  if (role === "owner") {
+  // 清單裡的項目都在分享的起點底下，所以可以編輯的人都能改名、搬移、刪除（起點本身不會出現在清單裡）。
+  if (canWrite(role)) {
     items.push(null);
     items.push({ icon: "edit", text: "改名", onclick: () => renameEntry(entry, entryPath) });
     items.push({ icon: "move", text: "移到…", onclick: () => moveEntry(entry, entryPath) });
-  }
-  if (canWrite(role)) {
     items.push(null);
     items.push({ icon: "trash", text: "刪除", danger: true, onclick: () => deleteEntry(entry, entryPath) });
   }
@@ -566,22 +569,17 @@ async function deleteEntry(entry, entryPath) {
 async function queueUploads(files, emptyDirs = []) {
   if (!view?.listing) return;
   const { space, path, listing } = view;
-  const owner = listing.role === "owner";
-  let items = files;
-  if (!owner && items.some((item) => item.rel.includes("/"))) {
-    toast("被分享的人不能建資料夾，所以資料夾不能上傳，只上傳了直接放進來的檔案。", { kind: "error", timeout: 8000 });
-    items = items.filter((item) => !item.rel.includes("/"));
-  }
-  if (owner) {
-    for (const dir of emptyDirs) {
-      try {
-        await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/folders`, { json: { path: joinPath(path, normalizeName(dir)) } });
-      } catch (error) {
-        actionFailed(error, `建立資料夾「${dir}」`);
-      }
+  if (!canWrite(listing.role)) return;
+  const items = files;
+  // 檔案的上層資料夾由服務順便建；空的資料夾沒有檔案帶著，要自己建。
+  for (const dir of emptyDirs) {
+    try {
+      await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/folders`, { json: { path: joinPath(path, ...splitPath(dir).map(normalizeName)) } });
+    } catch (error) {
+      actionFailed(error, `建立資料夾「${dir}」`);
     }
-    if (emptyDirs.length && !items.length) refresh();
   }
+  if (emptyDirs.length && !items.length) refresh();
   uploads.enqueue(
     space,
     items.map((item) => ({ file: item.file, path: joinPath(path, ...splitPath(item.rel).map(normalizeName)) })),

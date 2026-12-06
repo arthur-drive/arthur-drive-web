@@ -2,7 +2,7 @@
 
 ## arthur-drive-web — 阿舍雲網頁
 
-阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；擁有者另外可以建資料夾、改名、移動、刪除，被分享的人看到「與我共用」，拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，還能上傳與刪除，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
+阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案；可以編輯的人（擁有者，或分享時給了編輯權限的人）另外可以上傳資料夾、建資料夾、改名、移動、刪除，路徑最上面一層都叫「阿舍雲端硬碟」（被分享的人在這層看到分享給他的項目），拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，可以做的跟可以編輯的人一樣，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
 
 - **[專案報告](#專案報告)**：為什麼放在 GitHub Pages、登入怎麼做、離線與上傳下載的設計、安全上的取捨，以及已知限制。
 - **[架設 SOP](#架設-sop)**：設定公開入口的網址、在自己電腦上測試、跑測試、放上 GitHub Pages。
@@ -182,7 +182,7 @@ export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 
 ## arthur-drive-web — The arthur-drive Web App
 
-The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; the owner can also create folders, rename, move and delete, people you share with see "Shared with me", anyone holding a public link can view and download without signing in, and anyone holding an unlisted link can view or edit, as the link allows, after signing in with any Google account (when the owner sets a folder's unlisted link to "edit", they can also upload and delete, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
+The arthur-drive web app: static files on GitHub Pages. After signing in with a Google account you browse, upload, download and preview files in the cloud; anyone who can edit (the owner, or people given edit access) can also upload folders, create folders, rename, move and delete, and the top of the path is always 「阿舍雲端硬碟」 (people you share with see their shared items at that level), anyone holding a public link can view and download without signing in, and anyone holding an unlisted link can view or edit, as the link allows, after signing in with any Google account (when the owner sets a folder's unlisted link to "edit", they can do what an editor can, and the folder's limit and current usage show above the list). All data comes from the arthur-drive service's public entrance (Tailscale Funnel). This document has two independent parts; read whichever you need:
 
 - **[Project Report](#project-report)**: why it lives on GitHub Pages, how sign-in works, the design of offline handling, uploads and downloads, the security trade-offs, and the known limitations.
 - **[Setup Guide](#setup-guide)**: setting the public entrance address, testing on your own PC, running the tests, publishing on GitHub Pages.
