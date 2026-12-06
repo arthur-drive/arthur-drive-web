@@ -5,9 +5,9 @@
 // 回應的類型也是服務自己的對照表給的；文字只放進 textContent，不當成網頁解讀。
 // SVG、HTML 這類可能夾帶程式的格式服務根本不給預覽，只能下載。
 
-import * as api from "./api.js";
-import { button, clear, h, icon } from "./dom.js";
-import { formatBytes, formatTime } from "./format.js";
+import * as api from "./api.js?v=1.1.0";
+import { button, clear, h, icon } from "./dom.js?v=1.1.0";
+import { formatBytes, formatTime } from "./format.js?v=1.1.0";
 
 const STALL_MS = 30_000;
 

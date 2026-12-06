@@ -6,19 +6,20 @@
 // - 帶登入憑證的請求被回 401：請 reauthenticate（重新登入）換新的憑證，再把同一個請求重送一次。
 //   這件事只在這裡做，所有呼叫的地方都不必各自處理。
 
-import { API_BASE } from "./config.js";
-import { encodePath } from "./format.js";
+import { API_BASE } from "./config.js?v=1.1.0";
+import { encodePath } from "./format.js?v=1.1.0";
 
 export const PING_TIMEOUT = 6000;
 const DEFAULT_TIMEOUT = 20000;
 
 export class ApiError extends Error {
-  constructor(status, code, message, retryAfter = null) {
+  constructor(status, code, message, retryAfter = null, details = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.details = details; // 回應裡其他的欄位（例如 archive_too_large 的 limit、size）
   }
 }
 
@@ -154,14 +155,16 @@ async function send(url, init, timeout, signal) {
 export async function toError(response) {
   let code = `http_${response.status}`;
   let message = `阿舍雲回應了錯誤（${response.status}）`;
+  let details = {};
   try {
     const data = await response.json();
     if (data && typeof data.error === "string") code = data.error;
     if (data && typeof data.message === "string" && data.message) message = data.message;
+    if (data && typeof data === "object") details = data;
   } catch {
     // 不是 JSON
   }
-  return new ApiError(response.status, code, message, parseRetryAfter(response.headers.get("Retry-After")));
+  return new ApiError(response.status, code, message, parseRetryAfter(response.headers.get("Retry-After")), details);
 }
 
 export function parseRetryAfter(value) {

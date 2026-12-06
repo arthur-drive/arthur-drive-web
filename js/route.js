@@ -3,7 +3,7 @@
 //   #space=drive&path=相片/2026  登入後的雲端硬碟（擁有者）或某一筆分享（s12）
 // 連結的隨機碼只放在 # 後面：瀏覽器不會把 # 後面送給 GitHub，也不會放進 Referer。
 
-import { splitPath } from "./format.js";
+import { splitPath } from "./format.js?v=1.1.0";
 
 export function parseRoute(hash) {
   const params = new URLSearchParams(String(hash || "").replace(/^#/, ""));

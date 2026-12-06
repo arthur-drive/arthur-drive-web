@@ -3,18 +3,18 @@
 // 網頁本身放在 GitHub Pages，資料全部向阿舍雲的公開入口要：電腦睡著時頁面照樣打得開，
 // 能照實說「現在不在線上」。檔案內容與檔名都不經過 GitHub。
 
-import * as api from "./api.js";
-import * as auth from "./auth.js";
-import * as browser from "./browser.js";
-import { API_BASE } from "./config.js";
-import { closeMenu, confirmDialog, showMenu, toast } from "./dialogs.js";
-import { button, clear, h, icon } from "./dom.js";
-import { formatDay, formatTime } from "./format.js";
-import * as offline from "./offline.js";
-import { closePreview } from "./preview.js";
-import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "./route.js";
-import { SESSION_KEY } from "./store.js";
-import * as uploads from "./upload.js";
+import * as api from "./api.js?v=1.1.0";
+import * as auth from "./auth.js?v=1.1.0";
+import * as browser from "./browser.js?v=1.1.0";
+import { API_BASE } from "./config.js?v=1.1.0";
+import { closeMenu, confirmDialog, showMenu, toast } from "./dialogs.js?v=1.1.0";
+import { button, clear, h, icon } from "./dom.js?v=1.1.0";
+import { formatDay, formatTime } from "./format.js?v=1.1.0";
+import * as offline from "./offline.js?v=1.1.0";
+import { closePreview } from "./preview.js?v=1.1.0";
+import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "./route.js?v=1.1.0";
+import { SESSION_KEY } from "./store.js?v=1.1.0";
+import * as uploads from "./upload.js?v=1.1.0";
 
 const main = document.getElementById("main");
 const banner = document.getElementById("banner");

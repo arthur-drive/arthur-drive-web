@@ -2,16 +2,16 @@
 // 只測不碰網路的部分；api.request 的測試把 fetch 換成假的，測完換回來。
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
-import * as api from "../js/api.js";
-import { SEARCH_TRUNCATED, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited } from "../js/browser.js";
-import { appendChildren, button, clear, h, icon } from "../js/dom.js";
-import * as format from "../js/format.js";
-import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js";
-import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js";
-import { decodeText, kindIcon } from "../js/preview.js";
-import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js";
-import * as store from "../js/store.js";
-import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js";
+import * as api from "../js/api.js?v=1.1.0";
+import { SEARCH_TRUNCATED, archiveTooLarge, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited, uploadBatch, useDownloadOpener } from "../js/browser.js?v=1.1.0";
+import { appendChildren, button, clear, h, icon } from "../js/dom.js?v=1.1.0";
+import * as format from "../js/format.js?v=1.1.0";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js?v=1.1.0";
+import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js?v=1.1.0";
+import { decodeText, kindIcon } from "../js/preview.js?v=1.1.0";
+import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js?v=1.1.0";
+import * as store from "../js/store.js?v=1.1.0";
+import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js?v=1.1.0";
 
 // ---------------------------------------------------------------- 小小的測試工具
 
@@ -777,34 +777,140 @@ test("readFolderInput：用 webkitRelativePath，沒有時用檔名", () => {
 
 // ---------------------------------------------------------------- browser.js：資料夾的畫面
 
-test("資料夾的標題列：只能檢視時沒有勾選框，也不會多出別的字；可以編輯時第一格是全選的勾選框", async () => {
-  const main = h("main");
-  let role = "viewer";
-  initBrowser({
+function folderContext(main, role) {
+  return {
     main,
     mode: () => "link",
-    spaces: () => [{ id: "link", name: "文件", kind: "dir", role }],
+    spaces: () => [{ id: "link", name: "文件", kind: "dir", role: role() }],
     linkCode: () => "code",
     navigate: () => {},
     hrefFor: formatRoute,
     onOffline: () => {},
     reboot: () => {},
-  });
+  };
+}
+
+test("資料夾的標題列：每個人都有全選的勾選框（選了可以下載），不會多出別的字；刪除只有可以編輯的人有", async () => {
+  const main = h("main");
+  let role = "viewer";
+  initBrowser(folderContext(main, () => role));
   const fake = fakeFetch(() => jsonResponse(200, { type: "dir", role, mtime: null, entries: [{ name: "a.txt", type: "file", size: 1, mtime: null, preview: "text" }] }));
   // 每一格寫成欄位的 class；不是元素的（例如多出來的文字）照內容寫出來，這樣失敗時看得到多了什麼。
   const cells = () => [...main.querySelector(".list-head").childNodes].map((node) => (node instanceof Element ? node.classList[1] : `文字「${node.textContent}」`));
+  const barButtons = () => [...main.querySelectorAll(".select-bar button")].map((node) => node.textContent || node.getAttribute("aria-label"));
   try {
     await openFolder("link", "");
-    same(cells(), ["col-name", "col-type", "col-mtime", "col-size", "col-more"], "只能檢視");
-    eq(main.querySelectorAll(".rows input[type=checkbox]").length, 0, "只能檢視時每一列也沒有勾選框");
+    same(cells(), ["col-check", "col-name", "col-type", "col-mtime", "col-size", "col-more"], "只能檢視");
+    eq(main.querySelectorAll(".rows input[type=checkbox]").length, 1, "只能檢視時每一列也有勾選框");
+    same(barButtons(), ["全選", "下載", "取消選取"], "只能檢視：沒有刪除");
     role = "editor";
     await openFolder("link", "子資料夾");
     same(cells(), ["col-check", "col-name", "col-type", "col-mtime", "col-size", "col-more"], "可以編輯");
-    eq(main.querySelectorAll(".rows input[type=checkbox]").length, 1, "可以編輯時每一列有勾選框");
+    same(barButtons(), ["全選", "下載", "刪除", "取消選取"], "可以編輯");
   } finally {
     forgetFolder();
     fake.restore();
   }
+});
+
+test("大圖示：切換後記住，圖片的格子先放類型圖示等縮圖；往回切是清單", async () => {
+  const main = h("main");
+  initBrowser(folderContext(main, () => "viewer"));
+  store.save("layout", "list");
+  const fake = fakeFetch(() =>
+    jsonResponse(200, {
+      type: "dir",
+      role: "viewer",
+      mtime: null,
+      entries: [
+        { name: "相片.jpg", type: "file", size: 10, mtime: null, preview: "image" },
+        { name: "資料夾", type: "dir", mtime: null },
+      ],
+    }),
+  );
+  try {
+    await openFolder("link", "");
+    const toggle = () => main.querySelector("button[aria-label='大圖示'], button[aria-label='清單']");
+    eq(toggle().getAttribute("aria-label"), "大圖示");
+    toggle().click();
+    ok(main.querySelector(".list").classList.contains("grid"), "換成大圖示");
+    eq(main.querySelectorAll(".thumb").length, 2, "每一格都有圖示區");
+    eq(main.querySelectorAll(".thumb .icon").length, 2, "縮圖還沒載（不在畫面上）時是類型圖示");
+    eq(store.load("layout"), "grid", "記在瀏覽器裡");
+    toggle().click();
+    ok(!main.querySelector(".list").classList.contains("grid"), "換回清單");
+    eq(main.querySelectorAll(".thumb").length, 0);
+  } finally {
+    store.save("layout", "list");
+    forgetFolder();
+    fake.restore();
+  }
+});
+
+test("批次下載：選兩個 → 打包 → 等好了 → 換票，用 iframe 下載", async () => {
+  const main = h("main");
+  initBrowser(folderContext(main, () => "viewer"));
+  let polls = 0;
+  const fake = fakeFetch((url, init) => {
+    if (url.endsWith("/archives") && init.method === "POST") return jsonResponse(202, { id: "abc" });
+    if (url.endsWith("/archives/abc")) {
+      polls += 1;
+      return jsonResponse(200, polls < 2 ? { state: "building", done: 5, total: 10 } : { state: "ready", done: 10, total: 10 });
+    }
+    if (url.endsWith("/archives/abc/ticket")) return jsonResponse(200, { url: "/web/v1/download/xyz", expires_in: 60 });
+    return jsonResponse(200, {
+      type: "dir",
+      role: "viewer",
+      mtime: null,
+      entries: [
+        { name: "a.txt", type: "file", size: 1, mtime: null, preview: "text" },
+        { name: "b", type: "dir", mtime: null },
+      ],
+    });
+  });
+  const opened = [];
+  useDownloadOpener((src) => opened.push(src));
+  try {
+    await openFolder("link", "旅行");
+    for (const box of main.querySelectorAll(".rows input[type=checkbox]")) box.click();
+    const downloadButton = [...main.querySelectorAll(".select-bar button")].find((node) => node.textContent === "下載");
+    downloadButton.click();
+    for (let waited = 0; waited < 50 && !opened.length; waited += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const start = fake.calls.find((call) => call.url.endsWith("/archives"));
+    same(JSON.parse(start.init.body), { base: "旅行", names: ["a.txt", "b"] }, "照資料夾與名稱打包");
+    eq(opened.length, 1, "開始下載");
+    ok(opened[0].endsWith("/web/v1/download/xyz"), opened[0]);
+  } finally {
+    useDownloadOpener();
+    forgetFolder();
+    fake.restore();
+  }
+});
+
+test("批次下載太大：說出上限與這次選的大小", () => {
+  const error = new api.ApiError(413, "archive_too_large", "太大", null, { limit: 2 * 1024 ** 3, size: 3 * 1024 ** 3 });
+  const text = archiveTooLarge(error);
+  ok(text.includes(format.formatBytes(2 * 1024 ** 3)) && text.includes(format.formatBytes(3 * 1024 ** 3)), text);
+  ok(archiveTooLarge(new api.ApiError(413, "archive_too_large", "太大")).includes("太大"));
+});
+
+test("toError：錯誤回應的其他欄位放進 details", async () => {
+  const error = await api.toError(jsonResponse(413, { error: "archive_too_large", message: "太大", limit: 5, size: 9 }));
+  eq(error.code, "archive_too_large");
+  eq(error.details.limit, 5);
+  eq(error.details.size, 9);
+});
+
+test("uploadBatch：上傳資料夾才有批次，根是那個資料夾；好幾個資料夾時是目前這一層；只有檔案時沒有", () => {
+  const one = uploadBatch("文件", [{ rel: "旅行/a.jpg" }, { rel: "旅行/日本/b.jpg" }]);
+  eq(one.root, "文件/旅行");
+  ok(/^[0-9a-f-]{36}$/.test(one.id), "UUID");
+  eq(uploadBatch("文件", [{ rel: "旅行/a.jpg" }, { rel: "工作/b.txt" }]).root, "文件");
+  eq(uploadBatch("", [{ rel: "旅行/a.jpg" }, { rel: "c.txt" }]).root, "");
+  eq(uploadBatch("文件", [{ rel: "a.jpg" }, { rel: "b.jpg" }]), null);
+  eq(uploadBatch("", [{ rel: "Cafe\u0301/a.jpg" }]).root, "Caf\u00e9", "跟檔案路徑一樣轉成 NFC");
 });
 
 // ---------------------------------------------------------------- upload.js：換了身分

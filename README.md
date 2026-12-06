@@ -2,7 +2,7 @@
 
 ## arthur-drive-web — 阿舍雲網頁
 
-阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案，看資料夾資訊（總大小、裡面有幾個資料夾與檔案），往所有子資料夾搜尋名稱；可以編輯的人（擁有者，或分享時給了編輯權限的人）另外可以上傳資料夾、建資料夾、改名、移動、刪除，也能一次勾選好幾個一起刪除，路徑最上面一層都叫「阿舍雲端硬碟」（被分享的人在這層看到分享給他的項目），拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，可以做的跟可以編輯的人一樣，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
+阿舍雲的網頁：放在 GitHub Pages 的靜態檔，用 Google 帳號登入之後瀏覽、上傳、下載、預覽雲端上的檔案，看資料夾資訊（總大小、裡面有幾個資料夾與檔案），往所有子資料夾搜尋名稱，切換清單與大圖示（圖片顯示縮圖），勾選好幾個一起下載（打包成 zip）；可以編輯的人（擁有者，或分享時給了編輯權限的人）另外可以上傳資料夾、建資料夾、改名、移動、刪除，也能一次勾選好幾個一起刪除，路徑最上面一層都叫「阿舍雲端硬碟」（被分享的人在這層看到分享給他的項目），拿到公開連結的人不用登入就能看與下載，拿到不公開連結的人用任何 Google 帳號登入後照連結的權限檢視或編輯（擁有者把資料夾的不公開連結設成「編輯」時，可以做的跟可以編輯的人一樣，清單上方會寫出資料夾的上限與已經用了多少）。資料全部向阿舍雲服務的公開入口（Tailscale Funnel）要。這份文件分成兩個獨立的部分，請依需求閱讀：
 
 - **[專案報告](#專案報告)**：為什麼放在 GitHub Pages、登入怎麼做、離線與上傳下載的設計、安全上的取捨，以及已知限制。
 - **[架設 SOP](#架設-sop)**：設定公開入口的網址、在自己電腦上測試、跑測試、放上 GitHub Pages。
@@ -69,6 +69,10 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 ### 下載與預覽：登入憑證不出現在網址裡
 
 - 下載：先用登入憑證換一張一次性的下載票（60 秒內有效、只能用一次、綁定單一檔案），再讓瀏覽器在隱藏的 iframe 裡打開帶票的網址。這樣下載交給瀏覽器自己處理（看得到進度、不必先把整個檔案讀進記憶體），而登入憑證不會出現在網址、瀏覽紀錄或伺服器紀錄裡。
+- 下載可能沒開始的提示：存成檔案時 iframe 不會載入任何頁面；下載票失效等錯誤時服務回 JSON，iframe 會載入那一頁而觸發 `load`，這時提示「下載可能沒有開始」。iframe 是服務的網域，讀不到內容，只知道載入了一頁（Chromium 系的瀏覽器實測過：成功的下載不觸發 `load`）。
+- 一次下載好幾個：勾選之後按「下載」，只選一個檔案時直接下載，其他情況請服務打包成 zip（`POST …/archives`），每秒問一次進度，好了再換下載票照上面的方式下載。超過服務設定的上限（預設壓縮前 2 GB）時服務直接拒絕，網頁寫出上限與這次選的大小。每個人都能勾選；刪除只有可以編輯的人有。
+- 大圖示：圖片的縮圖由服務做（WebP，長邊 320px）。`<img>` 帶不了登入憑證，所以縮圖跟預覽一樣用請求讀成 blob 網址；只載捲到看得到的，同時最多 4 張（服務做縮圖的只有兩條執行緒）。做不出縮圖的照樣顯示類型圖示。往下層找的結果維持清單（要顯示所在位置）。清單或大圖示記在瀏覽器裡。
+- 上傳整個資料夾時，每個檔案帶 `X-Arthur-Batch`（這一批的 UUID）與 `X-Arthur-Batch-Root`（資料夾的路徑，整串用 `encodeURIComponent` 編碼），服務在活動紀錄裡把這一批記成一筆。
 - 預覽：圖片、純文字、影音、PDF 用帶登入憑證（或連結）的請求讀進來，做成 blob 網址顯示；30 秒沒有進度就放棄。服務的檔案回應帶著 `Content-Security-Policy: sandbox`，但 blob 網址的內容不受那個標頭影響，所以 PDF 照樣能用瀏覽器內建的檢視器顯示（Chromium 系的瀏覽器實測過）。純文字會判斷 UTF-8、UTF-16 與 Big5。服務回應檔案時一律帶 `nosniff` 與 `Content-Security-Policy: sandbox`，能不能預覽由服務自己的類型對照表決定，不採用上傳者說的類型。
 
 ### 網址：位置放在 `#` 後面
@@ -116,7 +120,8 @@ arthur-drive-web/
 │  ├─ app.js           啟動、網址與畫面切換、帳號選單、登出
 │  ├─ auth.js          Google 登入元件、換登入憑證、重新登入
 │  ├─ api.js           所有請求的包裝：逾時、401 重新登入後重送、錯誤分類
-│  ├─ browser.js       資料夾與檔案畫面、建資料夾、改名、移動、刪除（含一次選好幾個）、資料夾資訊、下載
+│  ├─ browser.js       資料夾與檔案畫面、清單與大圖示、建資料夾、改名、移動、刪除與下載（含一次選好幾個）、資料夾資訊
+│  ├─ thumbs.js        大圖示的縮圖：只載看得到的、同時最多 4 張、換資料夾時丟掉
 │  ├─ upload.js        上傳佇列：預檢、送內容、重試、拖放與資料夾
 │  ├─ preview.js       預覽圖片、文字、影音、PDF
 │  ├─ offline.js       離線畫面與照上線時段再試
@@ -125,15 +130,18 @@ arthur-drive-web/
 │  ├─ format.js        大小、時間、時段的顯示（跟服務、阿舍雲管理同一套規則）
 │  ├─ listing.js       排序與過濾
 │  ├─ route.js         網址 # 後面的格式
-│  └─ store.js         localStorage（登入憑證、上線時段、排序）
-└─ tests/              在瀏覽器裡跑的單元測試（index.html、run.js）
+│  └─ store.js         localStorage（登入憑證、上線時段、排序、清單或大圖示）
+├─ tests/              在瀏覽器裡跑的單元測試（index.html、run.js）
+└─ tools/stamp_version.py  出版時把 css／js 的引用加上 ?v=<版本>
 ```
 
 ### 已知限制
 
-- iPhone 的 Safari 上用隱藏 iframe 下載還沒實際驗證過；不行的話要改成在原頁面打開下載網址。
+- iPhone 的 Safari、手機上用隱藏 iframe 下載，以及「下載可能沒有開始」的提示，還沒實際驗證過（只在 Chromium 系的瀏覽器測過）；不行的話要改成在原頁面打開下載網址。
 - 沒有離線佇列：上傳到一半 host 不見，顯示失敗，等 host 回來再重新上傳。
-- 沒有全域搜尋、縮圖、歷史版本：過濾只在目前的資料夾裡。
+- 沒有歷史版本。
+- 資料夾選擇器（「上傳資料夾」）只拿得到檔案，空的子資料夾建不出來；用拖的才會建。
+- 經由公開連結、沒登入的訪客，同一條連結共用一個打包的名額：有人正在打包時，其他人要等它好了才能打包。
 - 經過 Funnel 傳大檔案的實際速度還沒量過。
 - PDF 預覽時，瀏覽器內建檢視器的標題列與它自己的下載鈕顯示的是一串隨機的名稱（blob 網址），不是檔名；要存檔請按預覽視窗上方的「下載」。Safari 上的 PDF 預覽還沒實際驗證過。
 - 離線畫面上「幾分鐘後自動再試」的倒數不會一秒一秒更新（刻意不開計時器），括號裡的時刻一直是對的。
@@ -184,6 +192,14 @@ export const API_BASE = "https://<host 的名稱>.<tailnet>.ts.net";
 5. Google OAuth 的同意畫面維持「測試」時，只有加進測試使用者名單的帳號能登入（最多 100 個）。要發布成正式版：Google Auth Platform →「品牌塑造」的「應用程式首頁」填這個網址、「隱私權政策」填 `<網址>privacy.html`，再到「目標對象」按「發布應用程式」。頁尾的隱私權政策連結就是給 Google 檢查首頁連得到它用的。
 
 之後更新網頁就是把新的檔案推到這個 repo；`js/config.js` 記得保留你的網址。
+
+出新版時，推之前先加上版本參數，瀏覽器才不會繼續用快取裡的舊 css／js：
+
+```bash
+python3 tools/stamp_version.py <版本>
+```
+
+它把 `index.html` 的 css／js 引用、`js/` 與 `tests/run.js` 裡每個相對路徑的 import 都改成 `?v=<版本>`，可以重複跑。之後新增的 import 也要帶 `?v=`（再跑一次就會補上）：同一個檔案用兩種網址載入，瀏覽器會當成兩個模組。
 
 ---
 
@@ -258,6 +274,10 @@ If the first request (a ping) gets no answer within 6 seconds, the offline scree
 ### Downloads and previews: the session token never appears in a URL
 
 - Download: the session token is first exchanged for a one-time download ticket (valid for 60 seconds, usable once, bound to one file), and the browser opens the URL carrying the ticket in a hidden iframe. The browser handles the download itself (with visible progress and no need to hold the whole file in memory), while the session token stays out of URLs, browsing history and server logs.
+- "The download may not have started" notice: when the response is saved as a file, the iframe loads no page; when the service answers with an error (JSON, for example for an expired ticket), the iframe loads that page and fires `load`, and the web app shows the notice. The iframe is on the service's domain, so its content can't be read; all the web app learns is that a page loaded (tested in a Chromium-based browser: a successful download doesn't fire `load`).
+- Downloading several at once: tick them and press 「下載」 (Download). A single file is downloaded directly; otherwise the service packs them into a zip (`POST …/archives`), the web app asks for progress every second, and once it's ready exchanges a download ticket and downloads as above. Over the service's limit (2 GB before compression by default) the service refuses outright, and the web app shows the limit and the size of this selection. Everyone can tick items; only people who can edit get Delete.
+- Large icons: image thumbnails are made by the service (WebP, 320px on the long side). `<img>` can't carry the session token, so thumbnails are fetched into blob URLs like previews; only those scrolled into view are loaded, at most 4 at a time (the service makes thumbnails on two threads only). Files without a thumbnail keep their type icon. Search results below the current folder stay a list (they show where each item is). List or large icons is remembered in the browser.
+- When a whole folder is uploaded, each file carries `X-Arthur-Batch` (the batch's UUID) and `X-Arthur-Batch-Root` (the folder's path, the whole string encoded with `encodeURIComponent`), and the service records the batch as one activity log entry.
 - Preview: images, plain text, audio/video and PDF are fetched with the session token (or the link) and shown through blob URLs; it gives up after 30 seconds without progress. The service's file responses carry `Content-Security-Policy: sandbox`, but content behind a blob URL is not affected by that header, so PDFs still show in the browser's built-in viewer (tested in a Chromium-based browser). Plain text is detected as UTF-8, UTF-16 or Big5. The service always answers file requests with `nosniff` and `Content-Security-Policy: sandbox`, and whether a file can be previewed is decided by the service's own type table, never by the type the uploader claimed.
 
 ### Addresses: the location goes after `#`
@@ -305,7 +325,8 @@ arthur-drive-web/
 │  ├─ app.js           start-up, addresses and screen switching, account menu, sign-out
 │  ├─ auth.js          Google's sign-in component, exchanging for a session token, signing in again
 │  ├─ api.js           the wrapper for every request: timeouts, resend after re-sign-in on 401, error classes
-│  ├─ browser.js       folder and file screens, create folder, rename, move, delete (incl. several at once), folder details, download
+│  ├─ browser.js       folder and file screens, list and large icons, create folder, rename, move, delete and download (incl. several at once), folder details
+│  ├─ thumbs.js        thumbnails for large icons: only those in view, at most 4 at a time, dropped when the folder changes
 │  ├─ upload.js        upload queue: precheck, sending content, retries, drag and drop, folders
 │  ├─ preview.js       previews of images, text, audio/video, PDF
 │  ├─ offline.js       the offline screen and retrying by the online hours
@@ -314,15 +335,18 @@ arthur-drive-web/
 │  ├─ format.js        how sizes, times and windows are shown (the same rules as the service and the manager)
 │  ├─ listing.js       sorting and filtering
 │  ├─ route.js         the format after # in the address
-│  └─ store.js         localStorage (session token, online hours, sort order)
-└─ tests/              unit tests that run in the browser (index.html, run.js)
+│  └─ store.js         localStorage (session token, online hours, sort order, list or large icons)
+├─ tests/              unit tests that run in the browser (index.html, run.js)
+└─ tools/stamp_version.py  adds ?v=<version> to the css/js references at release time
 ```
 
 ### Known Limitations
 
-- Downloading through a hidden iframe has not been verified on iPhone Safari yet; if it fails there, it should open the download URL in the page itself instead.
+- Downloading through a hidden iframe on iPhone Safari and phones, and the "download may not have started" notice, have not been verified yet (only tested in Chromium-based browsers); if it fails there, it should open the download URL in the page itself instead.
 - No offline queue: if the host disappears mid-upload, the upload shows as failed; upload again once the host is back.
-- No global search, thumbnails or version history: filtering only covers the current folder.
+- No version history.
+- The folder picker (「上傳資料夾」, Upload folder) only gets files, so empty subfolders can't be created that way; dragging the folder in does create them.
+- Visitors through a public link who aren't signed in share one zip slot per link: while one is being packed, others have to wait for it before packing their own.
 - The real speed of large transfers through Funnel has not been measured.
 - In a PDF preview, the browser's built-in viewer shows a random name (the blob URL) in its title bar and for its own download button, not the file name; to save the file, press 「下載」 (Download) at the top of the preview. PDF preview has not been verified in Safari yet.
 - The "retrying in N minutes" countdown on the offline screen does not tick every second (deliberately, no timer for it); the time in parentheses is always correct.
@@ -373,3 +397,11 @@ With the same static file server, open `http://localhost:8000/tests/`. The top o
 5. While Google's OAuth consent screen stays in "Testing", only accounts on the test-user list can sign in (up to 100). To publish it to production: in Google Auth Platform → "Branding", set "Application home page" to this address and "Privacy policy" to `<address>privacy.html`, then press "Publish app" under "Audience". The privacy policy link in the footer is there so Google can see that the home page links to it.
 
 Updating the web app afterwards means pushing the new files to this repo; keep your address in `js/config.js`.
+
+For a new version, add the version parameter before pushing so browsers stop using cached css/js:
+
+```bash
+python3 tools/stamp_version.py <version>
+```
+
+It changes the css/js references in `index.html` and every relative import in `js/` and `tests/run.js` to `?v=<version>`, and can be run again. New imports added later also need `?v=` (running it again adds it): the same file loaded under two URLs becomes two separate modules in the browser.

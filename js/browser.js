@@ -4,14 +4,15 @@
 // 畫面上看得到哪些按鈕，照服務回的 role（owner／editor／viewer）決定；這只是外觀，
 // 真正的關卡在服務：每個請求都重新檢查權限。
 
-import * as api from "./api.js";
-import { closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js";
-import { appendChildren, button, clear, h, icon } from "./dom.js";
-import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js";
-import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js";
-import { kindIcon, openPreview, renderPreview } from "./preview.js";
-import * as store from "./store.js";
-import * as uploads from "./upload.js";
+import * as api from "./api.js?v=1.1.0";
+import { closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js?v=1.1.0";
+import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.1.0";
+import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js?v=1.1.0";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js?v=1.1.0";
+import { kindIcon, openPreview, renderPreview } from "./preview.js?v=1.1.0";
+import * as store from "./store.js?v=1.1.0";
+import * as thumbs from "./thumbs.js?v=1.1.0";
+import * as uploads from "./upload.js?v=1.1.0";
 
 const ROLE_NAMES = { owner: "擁有者", editor: "可以編輯", viewer: "只能檢視" };
 const REFRESH_AFTER_UPLOAD_MS = 800;
@@ -23,6 +24,7 @@ let ctx = null;
 let view = null; // { space, path, listing, filter, ... 畫面元素 }
 let loadGeneration = 0;
 let sort = normalizeSort(store.load("sort"));
+let layout = store.load("layout") === "grid" ? "grid" : "list"; // 清單或大圖示（記在瀏覽器裡）
 let fileCleanup = () => {};
 let refreshTimer = null;
 let topSearch = null; // 最上層正在跑的搜尋（換了畫面或重新搜尋時，舊的結果不畫）
@@ -60,6 +62,7 @@ export function current() {
 
 export function forget() {
   view = null;
+  thumbs.reset();
   loadGeneration += 1;
   fileCleanup();
   fileCleanup = () => {};
@@ -315,6 +318,8 @@ function renderFolder(space, path, listing, filter, selected = new Set(), search
       onclick: () => folderInfo(space, { name: path ? baseName(path) : spaceInfo(space)?.name || "…", mtime: listing.mtime }, path),
     }),
   );
+  const layoutButton = button({ icon: layout === "grid" ? "list" : "grid", label: layout === "grid" ? "清單" : "大圖示", kind: "icon", onclick: () => toggleLayout(layoutButton) });
+  actions.append(layoutButton);
   actions.append(button({ icon: "refresh", label: "重新整理", kind: "icon", onclick: () => refresh({ quiet: false }) }));
   // 選了東西時，工具列右邊換成這一列。
   const selectCount = h("span", { class: "select-count", "aria-live": "polite" });
@@ -323,12 +328,14 @@ function renderFolder(space, path, listing, filter, selected = new Set(), search
     { class: "select-bar", hidden: true },
     selectCount,
     button({ icon: "check", text: "全選", onclick: () => selectAllVisible() }),
-    button({ icon: "trash", text: "刪除", kind: "danger", onclick: () => deleteSelected() }),
+    button({ icon: "download", text: "下載", onclick: () => downloadSelected() }),
+    writable ? button({ icon: "trash", text: "刪除", kind: "danger", onclick: () => deleteSelected() }) : null,
     button({ icon: "close", label: "取消選取", kind: "icon", onclick: () => clearSelection() }),
   );
 
   const head = h("div", { class: "list-head", role: "presentation" });
-  const list = h("div", { class: writable ? "list selectable" : "list" }, head, rows);
+  // 每個人都能選（選了可以一起下載）；刪除只有可以編輯的人有。
+  const list = h("div", { class: "list selectable" }, head, rows);
   const searchNote = h("div", { class: "search-note", hidden: true });
   const here = path ? baseName(path) : spaceInfo(space)?.name || "這裡";
   const overlay = h("div", { class: "drop-overlay", hidden: true }, icon("upload", "big"), h("p", { text: `放開就上傳到「${here}」` }));
@@ -357,7 +364,7 @@ function renderFolder(space, path, listing, filter, selected = new Set(), search
     actions,
     selectBar,
     selectCount,
-    selected: writable ? new Set([...selected].filter((name) => names.has(name))) : new Set(),
+    selected: new Set([...selected].filter((name) => names.has(name))),
     anchor: null,
     rowsByName: new Map(),
     headCheck: null,
@@ -391,6 +398,7 @@ function renderFolder(space, path, listing, filter, selected = new Set(), search
     queueUploads(files);
   });
   if (writable) enableDrop(section, overlay);
+  thumbs.reset(`${space}\u0000${path}`);
   drawHead();
   drawRows();
   if (search) {
@@ -422,7 +430,7 @@ function drawHead() {
   };
   view.headCheck = null;
   let check = null;
-  if (canWrite(view.listing.role)) {
+  {
     const box = h("input", { type: "checkbox", "aria-label": "全選" });
     box.addEventListener("click", () => {
       if (allVisibleSelected()) clearSelection();
@@ -449,9 +457,12 @@ function visibleEntries() {
 
 function drawRows() {
   const { rows, listing, space, path } = view;
-  const writable = canWrite(listing.role);
   closeMenu();
+  thumbs.unobserveAll();
   clear(rows);
+  // 大圖示只用在這一層的清單；往下層找的結果維持清單（要顯示所在位置）。
+  const grid = layout === "grid" && !view.search;
+  view.list.classList.toggle("grid", grid);
   view.rowsByName = new Map();
   const entries = visibleEntries();
   if (!listing.entries.length) {
@@ -486,13 +497,18 @@ function drawRows() {
     // 手機上欄位放不下：類型、時間、大小放在名稱下面那一行。
     const kind = typeName(entry);
     const meta = isDir ? `${kind} · ${formatTime(entry.mtime)}` : `${kind} · ${formatTime(entry.mtime)} · ${formatBytes(entry.size)}`;
-    const typeIcon = isDir ? icon("folder", "type-dir") : icon(kindIcon(entry.preview), `type-${entry.preview || "file"}`);
+    let typeIcon = isDir ? icon("folder", "type-dir") : icon(kindIcon(entry.preview), `type-${entry.preview || "file"}`);
+    if (grid) {
+      const slot = h("span", { class: "thumb" }, typeIcon);
+      if (!isDir && entry.preview === "image") thumbs.watch(slot, space, entryPath, entry);
+      typeIcon = slot;
+    }
     const text = h("span", { class: "row-text" }, h("span", { class: "row-name", text: entry.name, title: entry.name }), h("span", { class: "row-sub", text: meta }));
     const main = isDir
       ? h("a", { class: "row-main", href: hrefFor(routeFor(space, entryPath)) }, typeIcon, text)
       : h("button", { type: "button", class: "row-main", onclick: () => preview(files, files.indexOf(entry)) }, typeIcon, text);
     // Ctrl／⌘＋點一下：多選；Shift＋點一下：連續選。不打開。
-    if (writable) {
+    {
       main.addEventListener("click", (event) => {
         if (!(event.metaKey || event.ctrlKey || event.shiftKey)) return;
         event.preventDefault();
@@ -502,7 +518,7 @@ function drawRows() {
     }
     let check = null;
     let box = null;
-    if (writable) {
+    {
       box = h("input", { type: "checkbox", "aria-label": `選取「${entry.name}」` });
       // 不能 preventDefault：取消 click 會讓瀏覽器在事件結束後把勾選狀態改回去，蓋掉 updateSelection 畫的。
       box.addEventListener("click", (event) => toggleSelected(entry.name, event.shiftKey));
@@ -530,7 +546,18 @@ function drawRows() {
   updateSelection();
 }
 
-// ---------------------------------------------------------------- 一次選好幾個（目前只用來刪除）
+/** 清單 ⇄ 大圖示。 */
+function toggleLayout(layoutButton) {
+  layout = layout === "grid" ? "list" : "grid";
+  store.save("layout", layout);
+  const next = button({ icon: layout === "grid" ? "list" : "grid", label: layout === "grid" ? "清單" : "大圖示", kind: "icon", onclick: () => toggleLayout(next) });
+  layoutButton.replaceWith(next);
+  next.focus();
+  // 往下層找的結果一律是清單：只記下選擇，清掉搜尋回到這一層時才換。
+  if (view?.rows && !view.search) drawRows();
+}
+
+// ---------------------------------------------------------------- 一次選好幾個（下載、刪除）
 
 function visibleNames() {
   return visibleEntries().map((entry) => entry.name);
@@ -766,6 +793,8 @@ function drawSearchHere() {
   closeMenu();
   view.rowsByName = new Map();
   head.hidden = true;
+  thumbs.unobserveAll();
+  list.classList.remove("grid"); // 搜尋結果一律是清單（要顯示所在位置）
   list.classList.add("searching");
   const here = path ? baseName(path) : spaceInfo(space)?.name || "這裡";
   drawResults(rows, searchNote, {
@@ -940,6 +969,7 @@ function preview(files, index) {
 
 function renderFile(space, path, listing) {
   fileCleanup();
+  thumbs.reset();
   const writable = canWrite(listing.role) && ctx.mode() === "user";
   const stage = h("div", { class: "file-stage" });
   const replaceInput = h("input", { type: "file", hidden: true });
@@ -1008,12 +1038,98 @@ export async function download(space, path) {
     toast("下載失敗：阿舍雲給的下載連結格式不對", { kind: "error" });
     return;
   }
-  // 用看不見的 iframe 去下載：服務回的是「存成檔案」，頁面本身不會換掉，上傳到一半也不受影響。
-  // 每次一個新的 iframe：同一個 iframe 換網址會取消上一個還沒開始的下載。
-  const frame = h("iframe", { class: "download-frame", title: "下載", hidden: true, referrerpolicy: "no-referrer", src: api.apiUrl(ticket.url) });
+  startDownload(ticket.url, baseName(path) || "檔案");
+}
+
+export const DOWNLOAD_MAYBE_FAILED = "下載可能沒有開始（下載連結失效或被瀏覽器擋下）。沒看到檔案的話，請再按一次下載。";
+
+/**
+ * 用看不見的 iframe 去下載：服務回的是「存成檔案」，頁面本身不會換掉，上傳到一半也不受影響。
+ * 每次一個新的 iframe：同一個 iframe 換網址會取消上一個還沒開始的下載。
+ * 存成檔案時 iframe 不會載入任何頁面；服務回錯誤（JSON）時 iframe 會載入那個回應而觸發 load，
+ * 這時提示下載可能沒開始（iframe 是別的網域，讀不到內容，只知道「載入了一頁」）。
+ */
+function startDownload(url, name) {
+  openFrame(api.apiUrl(url));
+  toast(`開始下載「${name}」`);
+}
+
+function defaultOpenFrame(src) {
+  const frame = h("iframe", { class: "download-frame", title: "下載", hidden: true, referrerpolicy: "no-referrer", src });
+  frame.addEventListener("load", () => toast(DOWNLOAD_MAYBE_FAILED, { kind: "error", timeout: 10000 }), { once: true });
   document.body.append(frame);
   setTimeout(() => frame.remove(), 120_000);
-  toast(`開始下載「${baseName(path) || "檔案"}」`);
+}
+
+let openFrame = defaultOpenFrame;
+
+/** 測試用：換掉真的開 iframe 的那一步（不要真的連到服務）；不給就換回來。 */
+export function useDownloadOpener(opener = null) {
+  openFrame = opener || defaultOpenFrame;
+}
+
+const ARCHIVE_POLL_MS = 1000;
+let archiveJob = null; // 正在打包（一次一個，跟服務一樣）
+
+/** 下載選取的項目：只有一個檔案就直接下載，否則請服務打包成 zip，好了再下載。 */
+async function downloadSelected() {
+  if (!view || view.deleting) return;
+  const { space, path, listing } = view;
+  const chosen = listing.entries.filter((entry) => view.selected.has(entry.name));
+  if (!chosen.length) return;
+  if (chosen.length === 1 && chosen[0].type === "file") {
+    clearSelection();
+    download(space, joinPath(path, chosen[0].name));
+    return;
+  }
+  if (archiveJob) {
+    toast("已經有一個在打包了，等它好了再試", { kind: "info" });
+    return;
+  }
+  const zipName = `${path ? baseName(path) : spaceInfo(space)?.name || "阿舍雲"}.zip`;
+  archiveJob = { space, path };
+  const progress = toast(`準備打包 ${chosen.length} 個項目…`, { timeout: 0 });
+  try {
+    const started = await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/archives`, {
+      json: { base: path, names: chosen.map((entry) => entry.name) },
+    });
+    clearSelection();
+    const id = started.id;
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, ARCHIVE_POLL_MS));
+      const state = await api.request("GET", `/web/v1/archives/${encodeURIComponent(id)}`);
+      if (state.state === "ready") break;
+      if (state.state !== "building") throw new Error(state.error || "打包失敗，請再試一次");
+      const percent = state.total ? Math.floor((state.done / state.total) * 100) : 0;
+      progress.update(`打包中 ${percent}%（${formatBytes(state.done)} / ${formatBytes(state.total)}）`);
+    }
+    const ticket = await api.request("POST", `/web/v1/archives/${encodeURIComponent(id)}/ticket`);
+    if (typeof ticket?.url !== "string" || !ticket.url.startsWith("/web/v1/download/")) throw new Error("阿舍雲給的下載連結格式不對");
+    progress.close();
+    startDownload(ticket.url, zipName);
+  } catch (error) {
+    progress.close();
+    if (error instanceof api.ApiError && error.code === "archive_too_large") {
+      toast(archiveTooLarge(error), { kind: "error", timeout: 10000 });
+    } else if (error instanceof api.ApiError && error.status === 404) {
+      // 服務重新啟動過，或做好太久沒拿：打包已經不在了。
+      toast("打包已經不在了（阿舍雲可能重新啟動過），請重新選取再下載", { kind: "error", timeout: 10000 });
+    } else {
+      actionFailed(error, "打包下載");
+    }
+  } finally {
+    archiveJob = null;
+  }
+}
+
+/** 413 archive_too_large：「上限 X，這次選了 Y」。 */
+export function archiveTooLarge(error) {
+  const limit = error.details?.limit;
+  const size = error.details?.size;
+  if (Number.isFinite(limit) && Number.isFinite(size)) {
+    return `選的東西太大，沒有打包：網頁一次最多下載 ${formatBytes(limit)}（壓縮前），這次選了 ${formatBytes(size)}。請少選一些，或用阿舍雲端硬碟 App 下載。`;
+  }
+  return `選的東西太大，沒有打包：${error.message}`;
 }
 
 async function makeFolder() {
@@ -1130,7 +1246,26 @@ async function queueUploads(files, emptyDirs = []) {
   uploads.enqueue(
     space,
     items.map((item) => ({ file: item.file, path: joinPath(path, ...splitPath(item.rel).map(normalizeName)) })),
+    { batch: uploadBatch(path, items) },
   );
+}
+
+/**
+ * 上傳的是資料夾時，整批記成一筆活動紀錄：全部在同一個資料夾裡就用那個資料夾，
+ * 一次放進好幾個資料夾（或資料夾加散的檔案）就用目前這一層。只有散的檔案時照舊每個一筆。
+ */
+export function uploadBatch(path, items) {
+  const tops = new Set();
+  let folder = false;
+  for (const item of items) {
+    const parts = splitPath(item.rel).map(normalizeName);
+    if (parts.length > 1) folder = true;
+    tops.add(parts.length > 1 ? parts[0] : "");
+  }
+  if (!folder) return null;
+  const [only] = tops;
+  const root = tops.size === 1 && only ? joinPath(path, only) : path;
+  return { id: crypto.randomUUID(), root };
 }
 
 function enableDrop(section, overlay) {

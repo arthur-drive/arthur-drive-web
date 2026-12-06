@@ -8,10 +8,10 @@
 // 檔案內容不在瀏覽器裡算 SHA-256：瀏覽器的 Web Crypto 不能一段一段算，1 GB 的檔案要整個讀進記憶體。
 // 完整性靠 HTTPS 與服務核對大小；服務收完才換上新檔，正式位置不會出現半個檔案。
 
-import * as api from "./api.js";
-import { choiceDialog } from "./dialogs.js";
-import { button, clear, h, icon } from "./dom.js";
-import { baseName, formatBytes } from "./format.js";
+import * as api from "./api.js?v=1.1.0";
+import { choiceDialog } from "./dialogs.js?v=1.1.0";
+import { button, clear, h, icon } from "./dom.js?v=1.1.0";
+import { baseName, formatBytes } from "./format.js?v=1.1.0";
 
 const STALL_MS = 60_000;
 const CONFIRM_WAIT_MS = 300_000; // 全部送出之後，等阿舍雲核對、換上新檔的時間
@@ -73,7 +73,11 @@ export function forgetFinished({ cancelActive = false } = {}) {
  * 排進上傳。items：[{ file, path, name? }]，path 是檔案在這個空間裡的完整位置（含檔名）。
  * overwrite：已經問過要覆蓋（例如「上傳新版本」）。
  */
-export function enqueue(space, items, { overwrite = false } = {}) {
+/**
+ * 排上傳。batch：{ id, root }，一次上傳整個資料夾時給，同一批的每個檔案都帶 X-Arthur-Batch 與
+ * X-Arthur-Batch-Root，服務把這一批記成一筆活動紀錄（root 是資料夾在空間裡的路徑）。
+ */
+export function enqueue(space, items, { overwrite = false, batch = null } = {}) {
   if (!items.length) return;
   if (!busy()) overwriteChoice = null;
   for (const item of items) {
@@ -85,6 +89,7 @@ export function enqueue(space, items, { overwrite = false } = {}) {
       file: item.file,
       identity: hooks.identity?.() ?? null, // 排進來時的身分：換了之後不送（見 sameIdentity）
       overwrite,
+      batch,
       state: "waiting",
       retryable: true,
       loaded: 0,
@@ -201,6 +206,11 @@ function send(job) {
     for (const [name, value] of Object.entries(api.authHeaders())) xhr.setRequestHeader(name, value);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     if (job.overwrite) xhr.setRequestHeader("X-Arthur-Overwrite", "1");
+    if (job.batch) {
+      xhr.setRequestHeader("X-Arthur-Batch", job.batch.id);
+      // 整串一起編碼（「/」也編成 %2F），標頭只放得下 ASCII。
+      xhr.setRequestHeader("X-Arthur-Batch-Root", encodeURIComponent(job.batch.root));
+    }
     let timer = null;
     let stalled = false;
     const arm = (milliseconds) => {
@@ -373,6 +383,10 @@ async function walk(entries) {
 }
 
 /** 從「選擇資料夾」拿到的檔案（webkitRelativePath 是「資料夾/子資料夾/檔名」）。 */
+/**
+ * 資料夾選擇器選到的檔案。瀏覽器不會列出沒有檔案的資料夾（webkitdirectory 只給檔案），
+ * 所以這條路建不出空的資料夾；拖進來的（readDrop）才看得到。
+ */
 export function readFolderInput(fileList) {
   return [...fileList].map((file) => ({ file, rel: file.webkitRelativePath || file.name }));
 }

@@ -1,14 +1,15 @@
 // 對話框、選單與提示訊息。對話框用瀏覽器內建的 <dialog>（showModal 會自己擋住背後的畫面、
 // 把焦點留在對話框裡、按 Esc 關閉）。
 
-import { appendChildren, button, clear, h, icon } from "./dom.js";
+import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.1.0";
 
 // ---------------------------------------------------------------- 提示訊息
 
 /** 右下角的提示，幾秒後自己消失；點一下也會關掉。 */
+/** 回傳 { update(文字), close() }：timeout 給 0 時一直顯示，用 update 改進度、做完 close。 */
 export function toast(message, { kind = "info", timeout = 5000 } = {}) {
   const box = document.getElementById("toasts");
-  if (!box) return;
+  if (!box) return { update() {}, close() {} };
   const iconName = kind === "error" ? "alert" : kind === "success" ? "check" : "info";
   const item = h(
     "div",
@@ -20,6 +21,12 @@ export function toast(message, { kind = "info", timeout = 5000 } = {}) {
   item.addEventListener("click", close);
   box.append(item);
   if (timeout > 0) setTimeout(close, timeout);
+  return {
+    update(text) {
+      item.querySelector("span").textContent = text;
+    },
+    close,
+  };
 }
 
 // ---------------------------------------------------------------- 對話框
