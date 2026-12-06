@@ -3,7 +3,7 @@
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
 import * as api from "../js/api.js";
-import { SEARCH_TRUNCATED, resultLocation, roleNote, settleLimited } from "../js/browser.js";
+import { SEARCH_TRUNCATED, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited } from "../js/browser.js";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js";
 import * as format from "../js/format.js";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js";
@@ -763,6 +763,38 @@ test("readFolderInput：用 webkitRelativePath，沒有時用檔名", () => {
   const result = readFolderInput([withPath, fakeFile("c.txt")]);
   same(result.map((item) => item.rel), ["上傳/子/b.txt", "c.txt"]);
   eq(result[0].file, withPath);
+});
+
+// ---------------------------------------------------------------- browser.js：資料夾的畫面
+
+test("資料夾的標題列：只能檢視時沒有勾選框，也不會多出別的字；可以編輯時第一格是全選的勾選框", async () => {
+  const main = h("main");
+  let role = "viewer";
+  initBrowser({
+    main,
+    mode: () => "link",
+    spaces: () => [{ id: "link", name: "文件", kind: "dir", role }],
+    linkCode: () => "code",
+    navigate: () => {},
+    hrefFor: formatRoute,
+    onOffline: () => {},
+    reboot: () => {},
+  });
+  const fake = fakeFetch(() => jsonResponse(200, { type: "dir", role, mtime: null, entries: [{ name: "a.txt", type: "file", size: 1, mtime: null, preview: "text" }] }));
+  // 每一格寫成欄位的 class；不是元素的（例如多出來的文字）照內容寫出來，這樣失敗時看得到多了什麼。
+  const cells = () => [...main.querySelector(".list-head").childNodes].map((node) => (node instanceof Element ? node.classList[1] : `文字「${node.textContent}」`));
+  try {
+    await openFolder("link", "");
+    same(cells(), ["col-name", "col-type", "col-mtime", "col-size", "col-more"], "只能檢視");
+    eq(main.querySelectorAll(".rows input[type=checkbox]").length, 0, "只能檢視時每一列也沒有勾選框");
+    role = "editor";
+    await openFolder("link", "子資料夾");
+    same(cells(), ["col-check", "col-name", "col-type", "col-mtime", "col-size", "col-more"], "可以編輯");
+    eq(main.querySelectorAll(".rows input[type=checkbox]").length, 1, "可以編輯時每一列有勾選框");
+  } finally {
+    forgetFolder();
+    fake.restore();
+  }
 });
 
 // ---------------------------------------------------------------- 執行

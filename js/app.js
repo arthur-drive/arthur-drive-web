@@ -427,7 +427,7 @@ function renderAccount() {
           { icon: "logout", text: "登出所有裝置", onclick: () => signOut(null, { everywhere: true }) },
         ]);
       });
-      accountBox.append(trigger);
+      accountBox.append(appLink(), trigger);
     }
     return;
   }
@@ -447,7 +447,12 @@ function renderAccount() {
       { icon: "logout", text: "登出所有裝置", onclick: () => signOut(null, { everywhere: true }) },
     ]);
   });
-  accountBox.append(trigger);
+  accountBox.append(appLink(), trigger);
+}
+
+/** 登入後頂端的「下載APP版」，放在信箱左邊。頁尾也有連到同一頁的連結，但清單長的時候要捲到最下面才看得到。 */
+function appLink() {
+  return h("a", { class: "app-link", href: "download.html" }, icon("download"), h("span", { text: "下載APP版" }));
 }
 
 // ---------------------------------------------------------------- 共用的畫面

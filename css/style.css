@@ -145,7 +145,32 @@ h2 {
 .account {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 0;
+}
+
+/* 登入後信箱左邊的「下載APP版」。 */
+.app-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.app-link .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .account-button {
@@ -239,16 +264,24 @@ main:focus {
   outline: none;
 }
 
-/* 隱私權政策的連結（Google 登入的同意畫面要求首頁連得到）。 */
+/* 頁尾：上面是下載 App 的頁面，下面是隱私權政策（Google 登入的同意畫面要求首頁連得到）。 */
 .site-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   margin-top: -110px;
   padding: 0 16px 24px;
-  text-align: center;
   font-size: 13px;
 }
 
 .site-footer a {
   color: var(--muted);
+}
+
+.site-footer .app-download {
+  color: var(--link);
+  font-size: 14px;
 }
 
 /* 右下角的上傳區塊開著時（最高約 370px），清單底下多留空間：最後幾列可以捲到區塊上面，不會被蓋住點不到。 */
@@ -1305,6 +1338,11 @@ button.crumb:hover {
 
   .account-button {
     padding: 3px;
+  }
+
+  /* 經由連結時頂端已經有連結的說明，手機上再放「下載APP版」會把說明擠到看不見：這時只留頁尾的那一個。 */
+  .chip ~ .app-link {
+    display: none;
   }
 
   main {
