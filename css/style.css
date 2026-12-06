@@ -1534,3 +1534,12 @@ button.crumb:hover {
     display: none;
   }
 }
+
+/* 選取中：每列的 ⋮ 收起來，動作都在上面的選取列。 */
+.list.selecting .row-more {
+  visibility: hidden;
+}
+
+.search-failed {
+  color: var(--danger);
+}

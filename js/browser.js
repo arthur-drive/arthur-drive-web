@@ -15,6 +15,8 @@ import * as uploads from "./upload.js";
 
 const ROLE_NAMES = { owner: "擁有者", editor: "可以編輯", viewer: "只能檢視" };
 const REFRESH_AFTER_UPLOAD_MS = 800;
+const STATS_TIMEOUT = 5 * 60 * 1000;
+const SEARCH_LIMIT = 200; // 跟服務一次最多回的筆數一樣
 
 let ctx = null;
 let view = null; // { space, path, listing, filter, ... 畫面元素 }
@@ -35,6 +37,16 @@ export function init(context) {
     if (event.key !== "Escape" || !view?.selected?.size || view.deleting) return;
     if (document.querySelector("dialog[open], .menu")) return;
     clearSelection();
+  });
+  // Ctrl／⌘＋F：跳到搜尋框（預覽或對話框開著時照瀏覽器原本的「尋找」）。
+  document.addEventListener("keydown", (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "f") return;
+    if (document.querySelector("dialog[open], .viewer")) return;
+    const box = ctx.main.querySelector("input.filter");
+    if (!box) return;
+    event.preventDefault();
+    box.focus();
+    box.select();
   });
 }
 
@@ -625,20 +637,15 @@ function menuFor(entry, entryPath, files) {
     items.push({ icon: "download", text: "下載", onclick: () => download(space, entryPath) });
   }
   // 清單裡的項目都在分享的起點底下，所以可以編輯的人都能改名、搬移、刪除（起點本身不會出現在清單裡）。
-  if (canWrite(role)) {
-    items.push(null);
-    items.push({ icon: "edit", text: "改名", onclick: () => renameEntry(entry, entryPath) });
-    items.push({ icon: "move", text: "移到…", onclick: () => moveEntry(entry, entryPath) });
-    items.push(null);
-    items.push({ icon: "trash", text: "刪除", danger: true, onclick: () => deleteEntry(entry, entryPath) });
-  }
+  items.push(...organizeItems(space, entry, entryPath, role));
   return items;
 }
 
 /** 資料夾資訊：先開視窗，大小與內含的數目由服務掃完再補上（大的資料夾要一陣子）。 */
 async function folderInfo(space, entry, entryPath) {
   const location = [];
-  if (ctx.mode() === "link" || space !== "drive") location.push(TOP_NAME);
+  // 被分享的人從「阿舍雲端硬碟 / 分享名稱」寫起；拿連結進來的人從連結的名稱寫起。
+  if (ctx.mode() === "user" && space !== "drive") location.push(TOP_NAME);
   location.push(spaceInfo(space)?.name || "…", ...splitPath(parentPath(entryPath)));
   const size = h("dd", { text: "計算中…" });
   const count = h("dd", { text: "計算中…" });
@@ -652,12 +659,16 @@ async function folderInfo(space, entry, entryPath) {
       ["修改時間", formatTime(entry.mtime)],
     ],
   });
+  // 整個雲端硬碟要掃很久：給 5 分鐘，逾時只在視窗裡說，不當成離線。視窗關掉後才回來的結果丟掉。
   try {
-    const stats = await api.request("GET", api.spaceUrl(space, "stats", entryPath));
+    const stats = await api.request("GET", api.spaceUrl(space, "stats", entryPath), { timeout: STATS_TIMEOUT });
+    if (!size.isConnected) return;
     size.textContent = `${formatBytes(stats.size)}（${formatExactBytes(stats.size)}）`;
     count.textContent = countText(stats);
   } catch (error) {
-    size.textContent = `算不出來：${api.describeError(error)}`;
+    if (!size.isConnected) return;
+    const why = error instanceof api.OfflineError && error.reason === "timeout" ? "花太久了" : api.describeError(error);
+    size.textContent = `算不出來：${why}`;
     count.textContent = "—";
   }
 }
@@ -734,6 +745,8 @@ function drawSearchHere() {
     results: search.results,
     truncated: search.truncated,
     locate: (result) => resultLocation(result.item.path, path),
+    role: () => view.listing.role,
+    rerun: () => searchHere(search.query),
     onClear: () => {
       view.filterInput.value = "";
       view.filter = "";
@@ -744,12 +757,19 @@ function drawSearchHere() {
 
 /** 被分享的人在最上層找：每個資料夾分享各找一次，檔案分享直接比對名稱，結果合在一起。 */
 async function searchEverywhere(spaces, query, { isCurrent, results, note, onClear }) {
+  const rerun = () => {
+    if (isCurrent()) searchEverywhere(spaces, query, { isCurrent, results, note, onClear });
+  };
+  let failures = [];
   const draw = (found, truncated) =>
     drawResults(results, note, {
       title: `在「${TOP_NAME}」裡找「${query}」`,
       results: found,
       truncated,
       locate: (result) => (result.item.path ? resultLocation(result.item.path, "", spaceInfo(result.space)?.name || "…") : TOP_NAME),
+      role: (result) => spaceInfo(result.space)?.role,
+      rerun,
+      failures,
       onClear,
     });
   draw(null, false);
@@ -764,9 +784,9 @@ async function searchEverywhere(spaces, query, { isCurrent, results, note, onCle
     }),
   );
   if (!isCurrent()) return;
-  const found = [];
+  let found = [];
   let truncated = false;
-  const failures = [];
+  failures = [];
   replies.forEach((reply, index) => {
     if (reply.status === "rejected") {
       failures.push({ space: spaces[index], error: reply.reason });
@@ -780,12 +800,17 @@ async function searchEverywhere(spaces, query, { isCurrent, results, note, onCle
     actionFailed(failures[0].error, "搜尋");
     return;
   }
-  if (failures.length) toast(`有 ${failures.length} 個分享沒找成（例如「${failures[0].space.name}」：${api.describeError(failures[0].error)}）`, { kind: "error", timeout: 10000 });
+  // 淺的先列（跨分享也一樣），總共最多 SEARCH_LIMIT 筆。sort 是穩定的：同一層照原本的順序。
+  found.sort((a, b) => splitPath(a.item.path).length - splitPath(b.item.path).length);
+  if (found.length > SEARCH_LIMIT) {
+    found = found.slice(0, SEARCH_LIMIT);
+    truncated = true;
+  }
   draw(found, truncated);
 }
 
 /** 畫搜尋結果：上面一行標題與「清除搜尋」，清單每列是名稱與所在位置。 */
-function drawResults(rows, note, { title, results, truncated, locate, onClear }) {
+function drawResults(rows, note, { title, results, truncated, locate, role, rerun, failures = [], onClear }) {
   clear(note).append(
     h("span", { class: "search-title", text: results ? `${title}：${results.length} 筆` : `${title}…` }),
     button({ icon: "close", text: "清除搜尋", onclick: onClear }),
@@ -796,15 +821,15 @@ function drawResults(rows, note, { title, results, truncated, locate, onClear })
     rows.append(h("li", { class: "list-empty" }, h("p", { text: "搜尋中…" })));
     return;
   }
-  if (!results.length) {
-    rows.append(h("li", { class: "list-empty" }, icon("search", "big"), h("p", { text: "找不到名稱含有這段文字的項目" })));
-    return;
-  }
-  for (const result of results) rows.append(resultRow(result, locate(result), results));
+  if (!results.length) rows.append(h("li", { class: "list-empty" }, icon("search", "big"), h("p", { text: "找不到名稱含有這段文字的項目" })));
+  for (const result of results) rows.append(resultRow(result, locate(result), results, role(result), rerun));
   if (truncated) rows.append(h("li", { class: "list-empty search-more" }, h("p", { text: SEARCH_TRUNCATED })));
+  for (const { space, error } of failures) {
+    rows.append(h("li", { class: "list-empty search-more search-failed" }, h("p", { text: `「${space.name}」沒找成：${api.describeError(error)}` })));
+  }
 }
 
-function resultRow(result, location, results) {
+function resultRow(result, location, results, role, rerun) {
   const { space, item } = result;
   const isDir = item.type === "dir";
   const kind = typeName(item);
@@ -837,7 +862,9 @@ function resultRow(result, location, results) {
       items.push({ icon: "eye", text: "預覽", onclick: showPreview });
       items.push({ icon: "download", text: "下載", onclick: () => download(space, item.path) });
     }
-    if (item.path) items.push({ icon: "move", text: "打開所在資料夾", onclick: () => ctx.navigate(routeFor(space, parentPath(item.path))) });
+    if (item.path) items.push({ icon: "folder", text: "打開所在資料夾", onclick: () => ctx.navigate(routeFor(space, parentPath(item.path))) });
+    // 分享的起點本身（最上層找到的分享）不能改名、搬移、刪除。
+    if (item.path) items.push(...organizeItems(space, item, item.path, role, rerun));
     showMenu(more, items);
   });
   return h(
@@ -955,8 +982,19 @@ async function makeFolder() {
   }
 }
 
-async function renameEntry(entry, entryPath) {
-  const { space } = view;
+/** 改名、移到、刪除（可以編輯的人）。after：做完之後（清單是重新整理，搜尋結果是再找一次）。 */
+function organizeItems(space, entry, entryPath, role, after = refresh) {
+  if (!canWrite(role)) return [];
+  return [
+    null,
+    { icon: "edit", text: "改名", onclick: () => renameEntry(space, entry, entryPath, after) },
+    { icon: "move", text: "移到…", onclick: () => moveEntry(space, entry, entryPath, after) },
+    null,
+    { icon: "trash", text: "刪除", danger: true, onclick: () => deleteEntry(space, entry, entryPath, role, after) },
+  ];
+}
+
+async function renameEntry(space, entry, entryPath, after) {
   const name = await promptDialog({
     title: "改名",
     label: "新的名稱",
@@ -971,14 +1009,14 @@ async function renameEntry(entry, entryPath) {
   try {
     await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/rename`, { json: { path: entryPath, name: cleaned } });
     toast(`已改名為「${cleaned}」`, { kind: "success" });
-    refresh();
+    after();
   } catch (error) {
     actionFailed(error, "改名");
   }
 }
 
-async function moveEntry(entry, entryPath) {
-  const { space, path } = view;
+async function moveEntry(space, entry, entryPath, after) {
+  const path = parentPath(entryPath);
   const isDir = entry.type === "dir";
   const target = await folderPicker({
     title: `把「${entry.name}」移到…`,
@@ -1000,16 +1038,15 @@ async function moveEntry(entry, entryPath) {
   try {
     await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/move`, { json: { path: entryPath, to: target } });
     toast(`已把「${entry.name}」移到「${target || spaceInfo(space)?.name || "最上層"}」`, { kind: "success" });
-    refresh();
+    after();
   } catch (error) {
     actionFailed(error, "移動");
   }
 }
 
-async function deleteEntry(entry, entryPath) {
-  const { space, listing } = view;
+async function deleteEntry(space, entry, entryPath, role, after) {
   const what = entry.type === "dir" ? "資料夾（連同裡面所有的東西）" : "檔案";
-  const owner = listing.role === "owner";
+  const owner = role === "owner";
   const ok = await confirmDialog({
     title: `刪除「${entry.name}」？`,
     message: `這個${what}會移到阿舍雲的垃圾桶，${owner ? "可以在阿舍雲管理的「垃圾桶」救回" : "擁有者救得回來"}。`,
@@ -1020,7 +1057,7 @@ async function deleteEntry(entry, entryPath) {
   try {
     await api.request("DELETE", api.spaceUrl(space, "entries", entryPath));
     toast(`已把「${entry.name}」移到垃圾桶`, { kind: "success" });
-    refresh();
+    after();
   } catch (error) {
     actionFailed(error, "刪除");
   }
