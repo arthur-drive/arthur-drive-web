@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!--
-    只允許這個網站自己的檔案、Google 登入，以及阿舍雲的公開入口（*.ts.net；localhost 給本機測試）。
-    js/config.js 的 API_BASE 改成不是 *.ts.net 的網址時，connect-src 與 frame-src 也要加上它。
+    只允許這個網站自己的檔案、Google 登入，以及阿舍雲的公開入口（js/config.js 的 API_BASE 那一個主機，不是整個 *.ts.net）。
+    API_BASE 換了網址時，connect-src 與 frame-src 的那個主機也要一起換；在本機用別的服務測試時改複本，不要改這裡。
     style-src 的 'unsafe-inline'：Google 的登入按鈕會直接設定元素的 style，不允許的話按鈕會變形。
     程式（script-src）不開放 inline，頁面也不用 innerHTML，檔名不會被當成網頁的一部分。
   -->

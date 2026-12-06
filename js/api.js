@@ -31,6 +31,14 @@ export class OfflineError extends Error {
   }
 }
 
+/** 排好的工作（上傳、一次刪好幾個）做到一半換了身分（另一條連結、另一個帳號、登出）：剩下的不再送出。 */
+export class IdentityChanged extends Error {
+  constructor() {
+    super("已經換了身分，沒有送出");
+    this.name = "IdentityChanged";
+  }
+}
+
 const credentials = { token: null, link: null };
 let reauthenticate = null;
 

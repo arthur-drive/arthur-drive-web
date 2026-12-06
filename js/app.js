@@ -42,6 +42,7 @@ browser.init({
   hrefFor: formatRoute,
   onOffline: (fullScreen) => goOffline(fullScreen),
   reboot: () => boot(),
+  identity,
 });
 
 uploads.init({
@@ -49,7 +50,19 @@ uploads.init({
   onUploaded: (space, path) => browser.uploaded(space, path),
   onOffline: () => goOffline(false),
   reauthenticate: () => reauthenticate(),
+  identity,
 });
+
+/**
+ * 現在是用哪個身分在操作：經由哪一條連結，或登入的是哪個帳號。
+ * 憑證是整個頁面共用的，排好的上傳與一次刪好幾個都是一個一個送：開始時記下身分，每送一個前比對，
+ * 換了（打開另一條連結、別的分頁換帳號或登出）就停，不讓剩下的帶著新的身分送進另一個地方。
+ * 網址一換就算換了（boot 換好憑證之前），寧可多停一次。
+ */
+function identity() {
+  if (state.route.link) return `link:${state.route.link}`;
+  return `user:${auth.storedSession()?.email || ""}`;
+}
 
 api.setReauthenticate(() => reauthenticate());
 
@@ -348,9 +361,10 @@ async function reauthenticate() {
     previousHandler: null,
   });
   if (before && session.email !== before) {
-    // 換成另一個帳號：能看的東西不一樣，整個重新開始。
+    // 換成另一個帳號：能看的東西不一樣，整個重新開始。原本那個請求不用新帳號重送（不然會用另一個人的身分寫進去）。
     uploads.forgetFinished();
     setTimeout(boot, 0);
+    throw new api.IdentityChanged();
   }
   return session;
 }

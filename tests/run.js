@@ -11,7 +11,7 @@ import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcoming
 import { decodeText, kindIcon } from "../js/preview.js";
 import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js";
 import * as store from "../js/store.js";
-import { readDrop, readFolderInput } from "../js/upload.js";
+import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js";
 
 // ---------------------------------------------------------------- 小小的測試工具
 
@@ -199,6 +199,9 @@ test("formatIn：秒、分鐘、小時", () => {
 test("路徑：多的斜線拿掉，上一層、最後一段、接起來", () => {
   same(format.splitPath("/相片//2026/"), ["相片", "2026"]);
   same(format.splitPath(null), []);
+  // 「.」「..」丟掉：不然 fetch 會把網址裡的 .. 往上收，請求跑到另一個 API
+  same(format.splitPath("../a/./b/.."), ["a", "b"]);
+  same(format.splitPath("..."), ["..."]);
   eq(format.joinPath("a/", "/b", "", "c/d"), "a/b/c/d");
   eq(format.parentPath("a/b/c.txt"), "a/b");
   eq(format.parentPath("a"), "");
@@ -512,6 +515,13 @@ test("store：存、讀、刪；壞掉的內容當成沒有（只用測試自己
 
 // ---------------------------------------------------------------- api.js
 
+test("spaceUrl：路徑裡的「..」不會讓瀏覽器把請求收到別的端點", () => {
+  for (const path of ["..", "../..", "../../../auth/login", "a/../../..", "./.", "%2e%2e/%2e%2e"]) {
+    const url = new URL(api.apiUrl(api.spaceUrl("drive", "entries", path)));
+    ok(url.pathname.startsWith("/web/v1/spaces/drive/entries"), `${path} 收成了 ${url.pathname}`);
+  }
+});
+
 test("spaceUrl：每一段各自編碼，根目錄不加結尾的斜線", () => {
   eq(api.spaceUrl("drive", "entries"), "/web/v1/spaces/drive/entries");
   eq(api.spaceUrl("drive", "entries", "/"), "/web/v1/spaces/drive/entries");
@@ -794,6 +804,46 @@ test("資料夾的標題列：只能檢視時沒有勾選框，也不會多出�
   } finally {
     forgetFolder();
     fake.restore();
+  }
+});
+
+// ---------------------------------------------------------------- upload.js：換了身分
+
+test("上傳：排好的檔案送到一半換了身分（另一條連結），剩下的不送出、也不能用新的身分重試", async () => {
+  const panel = h("div");
+  let who = "link:X";
+  initUploads({ panel, identity: () => who });
+  const OriginalXhr = window.XMLHttpRequest;
+  let xhrCount = 0;
+  window.XMLHttpRequest = class {
+    constructor() {
+      xhrCount += 1;
+      throw new Error("不該送出檔案內容");
+    }
+  };
+  // 第一個檔案問「能不能收」的時候，使用者在同一個分頁打開了另一條連結
+  const fake = fakeFetch(() => {
+    who = "link:Y";
+    return jsonResponse(200, { exists: false });
+  });
+  try {
+    const file = (name) => new File(["x"], name);
+    enqueueUploads("link", [
+      { file: file("a.txt"), path: "a.txt" },
+      { file: file("b.txt"), path: "b.txt" },
+    ]);
+    for (let i = 0; i < 100 && !panel.textContent.includes("2 個沒有傳"); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    ok(panel.textContent.includes("2 個沒有傳"), `面板：${panel.textContent}`);
+    ok(panel.textContent.includes("換了身分"), "要說明是換了身分");
+    eq(fake.calls.length, 1, "第二個檔案連「能不能收」都不問");
+    eq(xhrCount, 0, "內容一個都不送");
+    eq(panel.querySelectorAll("button[aria-label^='重試']").length, 0, "用新的身分不能重試");
+    who = "link:X";
+    forgetUploads(); // 換回原本的身分後才看得到重試；這裡直接清掉
+  } finally {
+    window.XMLHttpRequest = OriginalXhr;
+    fake.restore();
+    forgetUploads();
   }
 });
 

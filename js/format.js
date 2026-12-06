@@ -103,10 +103,15 @@ export function formatIn(milliseconds) {
 
 // ---------------------------------------------------------------- 路徑
 
+/**
+ * 把路徑拆成一段一段。空的段、「.」、「..」都丟掉：阿舍雲的名稱本來就不能是「.」或「..」，
+ * 而 encodeURIComponent 不編點，fetch 送出前會把網址裡的「..」往上收，請求就跑到另一個 API
+ * （例如網址 #path=../.. 會帶著登入憑證打到別的端點）。
+ */
 export function splitPath(path) {
   return String(path || "")
     .split("/")
-    .filter((segment) => segment !== "");
+    .filter((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
 export function joinPath(...parts) {

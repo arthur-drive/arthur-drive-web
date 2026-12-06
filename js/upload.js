@@ -83,6 +83,7 @@ export function enqueue(space, items, { overwrite = false } = {}) {
       path: item.path,
       name: item.name || baseName(item.path) || item.file.name,
       file: item.file,
+      identity: hooks.identity?.() ?? null, // 排進來時的身分：換了之後不送（見 sameIdentity）
       overwrite,
       state: "waiting",
       retryable: true,
@@ -122,6 +123,7 @@ async function run(job) {
   job.controller = new AbortController();
   render();
   try {
+    if (!sameIdentity(job)) throw new api.IdentityChanged();
     const check = await api.request("POST", `/web/v1/spaces/${encodeURIComponent(job.space)}/uploads`, {
       json: { path: job.path, size: job.file.size },
       signal: job.controller.signal,
@@ -177,8 +179,18 @@ async function agreeToOverwrite(job) {
   return true;
 }
 
+/** 現在的身分跟排進來時一樣（憑證是整個頁面共用的，送的當下才讀）。 */
+function sameIdentity(job) {
+  return !hooks.identity || hooks.identity() === job.identity;
+}
+
 function send(job) {
   return new Promise((resolve, reject) => {
+    // 問過能不能收、要不要覆蓋之後才送內容：中間換了身分就不送。
+    if (!sameIdentity(job)) {
+      reject(new api.IdentityChanged());
+      return;
+    }
     const xhr = new XMLHttpRequest();
     job.xhr = xhr;
     job.state = "uploading";
@@ -234,6 +246,10 @@ async function fail(job, error) {
     return;
   }
   job.state = "failed";
+  if (error instanceof api.IdentityChanged) {
+    job.message = "換了身分，沒有送出（回到原本的連結或帳號後可以重試）";
+    return;
+  }
   if (error instanceof api.OfflineError || error instanceof Stalled) {
     job.message = "確認阿舍雲還在不在…";
     render();
@@ -264,6 +280,7 @@ async function fail(job, error) {
 }
 
 function canRetry(job) {
+  if (!sameIdentity(job)) return false; // 重試也要用排進來時的身分
   return job.state === "cancelled" || (job.state === "failed" && job.retryable);
 }
 

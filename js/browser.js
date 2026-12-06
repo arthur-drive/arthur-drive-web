@@ -606,6 +606,8 @@ async function deleteSelected() {
   });
   if (!ok || !view || view.space !== space || view.path !== path || deleteJob) return;
   const here = () => view && view.space === space && view.path === path;
+  // 一個一個送、每次才讀憑證：中間換了身分（另一條連結、另一個帳號）就停，不刪到另一個地方同名的東西。
+  const who = ctx.identity?.();
   deleteJob = { space, path, text: `刪除中 1 / ${chosen.length}` };
   view.deleting = true;
   updateSelection();
@@ -616,10 +618,11 @@ async function deleteSelected() {
     deleteJob.text = `刪除中 ${index + 1} / ${chosen.length}`;
     if (here()) view.selectCount.textContent = deleteJob.text;
     try {
+      if (ctx.identity && ctx.identity() !== who) throw new api.IdentityChanged();
       await api.request("DELETE", api.spaceUrl(space, "entries", joinPath(path, entry.name)));
       done += 1;
     } catch (error) {
-      if (error instanceof api.OfflineError || (error instanceof api.ApiError && (error.status === 401 || error.code === "link_invalid"))) {
+      if (error instanceof api.IdentityChanged || error instanceof api.OfflineError || (error instanceof api.ApiError && (error.status === 401 || error.code === "link_invalid"))) {
         stopped = error;
         break;
       }
@@ -634,7 +637,7 @@ async function deleteSelected() {
   if (stopped) {
     if (done) toast(`已把 ${done} 個項目移到垃圾桶，其餘的沒有刪`, { kind: "info" });
     actionFailed(stopped, "刪除");
-    if (!(stopped instanceof api.ApiError)) refresh();
+    if (!(stopped instanceof api.ApiError || stopped instanceof api.IdentityChanged)) refresh();
     return;
   }
   if (!failed.length) {
