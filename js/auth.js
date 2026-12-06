@@ -105,9 +105,15 @@ export async function exchange(credential) {
   return session;
 }
 
+/** 登出所有裝置：要等服務確定作廢了才清掉這裡的憑證（失敗時丟出錯誤，這裡維持登入）。 */
+export async function signOutEverywhere() {
+  await api.request("POST", "/web/v1/auth/logout-all", { retryOn401: false });
+  signOut({ notify: false });
+}
+
 /** 登出：通知服務作廢這個憑證（不等回應），清掉存著的憑證，取消 Google 的自動登入。 */
-export function signOut() {
-  if (storedSession()) {
+export function signOut({ notify = true } = {}) {
+  if (notify && storedSession()) {
     api.request("POST", "/web/v1/auth/logout", { timeout: 6000, retryOn401: false }).catch(() => {});
   }
   try {

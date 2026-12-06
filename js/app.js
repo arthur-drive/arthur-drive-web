@@ -355,16 +355,32 @@ async function reauthenticate() {
   return session;
 }
 
-async function signOut(event) {
+async function signOut(event, { everywhere = false } = {}) {
   event?.stopPropagation(); // 登出鈕在帳號選單裡：不要讓點擊冒泡回去又把選單打開
   closeMenu();
-  if (uploads.busy()) {
+  if (everywhere) {
+    const ok = await confirmDialog({
+      title: "要登出所有裝置嗎？",
+      message: `這個帳號在每一台電腦、手機、App 上的登入都會失效，包括這裡；之後要用時再登入一次就好。${uploads.busy() ? "還沒傳完的檔案會被取消。" : ""}`,
+      confirm: "全部登出",
+      danger: true,
+    });
+    if (!ok) return;
+  } else if (uploads.busy()) {
     const ok = await confirmDialog({ title: "還有檔案在上傳", message: "登出會取消還沒傳完的檔案。要登出嗎？", confirm: "登出", danger: true });
     if (!ok) return;
   }
+  if (everywhere) {
+    try {
+      await auth.signOutEverywhere();
+    } catch (error) {
+      toast(`沒有登出：${api.describeError(error)}`, { kind: "error" });
+      return;
+    }
+  }
   // 先取消上傳：不然還在排隊的檔案會用作廢的憑證送出，被回 401 後又跳出重新登入。
   uploads.forgetFinished({ cancelActive: true });
-  auth.signOut();
+  if (!everywhere) auth.signOut();
   state.me = null;
   state.spaces = [];
   browser.forget();
@@ -404,7 +420,12 @@ function renderAccount() {
         h("span", { class: "account-email", text: state.link.email }),
       );
       trigger.addEventListener("click", () => {
-        showMenu(trigger, [{ icon: "info", text: state.link.email, onclick: () => {} }, null, { icon: "logout", text: "登出", onclick: () => signOut() }]);
+        showMenu(trigger, [
+          { icon: "info", text: state.link.email, onclick: () => {} },
+          null,
+          { icon: "logout", text: "登出", onclick: () => signOut() },
+          { icon: "logout", text: "登出所有裝置", onclick: () => signOut(null, { everywhere: true }) },
+        ]);
       });
       accountBox.append(trigger);
     }
@@ -423,6 +444,7 @@ function renderAccount() {
       { icon: "info", text: state.me?.role === "owner" ? `${session.email}（擁有者）` : session.email, onclick: () => {} },
       null,
       { icon: "logout", text: "登出", onclick: () => signOut() },
+      { icon: "logout", text: "登出所有裝置", onclick: () => signOut(null, { everywhere: true }) },
     ]);
   });
   accountBox.append(trigger);
