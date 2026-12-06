@@ -301,6 +301,15 @@ function renderFolder(space, path, listing, filter, selected = new Set()) {
     actions.append(uploadButton);
     actions.append(button({ icon: "folder-plus", text: "新資料夾", onclick: () => makeFolder() }));
   }
+  // 目前這個資料夾（含分享的起點本身）的資訊：起點在最上層沒有 ⋮，只能從這裡看。
+  actions.append(
+    button({
+      icon: "info",
+      label: "資料夾資訊",
+      kind: "icon",
+      onclick: () => folderInfo(space, { name: path ? baseName(path) : spaceInfo(space)?.name || "…", mtime: listing.mtime }, path),
+    }),
+  );
   actions.append(button({ icon: "refresh", label: "重新整理", kind: "icon", onclick: () => refresh({ quiet: false }) }));
   // 選了東西時，工具列右邊換成這一列。
   const selectCount = h("span", { class: "select-count", "aria-live": "polite" });
@@ -645,18 +654,19 @@ function menuFor(entry, entryPath, files) {
 async function folderInfo(space, entry, entryPath) {
   const location = [];
   // 被分享的人從「阿舍雲端硬碟 / 分享名稱」寫起；拿連結進來的人從連結的名稱寫起。
+  // 起點本身（entryPath 是空的）的上一層：被分享的人是「阿舍雲端硬碟」，擁有者的根目錄與連結的起點沒有上一層。
   if (ctx.mode() === "user" && space !== "drive") location.push(TOP_NAME);
-  location.push(spaceInfo(space)?.name || "…", ...splitPath(parentPath(entryPath)));
+  if (entryPath) location.push(spaceInfo(space)?.name || "…", ...splitPath(parentPath(entryPath)));
   const size = h("dd", { text: "計算中…" });
   const count = h("dd", { text: "計算中…" });
   infoDialog({
     title: "資料夾資訊",
     rows: [
       ["名稱", entry.name],
-      ["位置", location.join(" / ")],
+      ["位置", location.join(" / ") || "—"],
       ["大小", size],
       ["內含", count],
-      ["修改時間", formatTime(entry.mtime)],
+      ["修改時間", formatTime(entry.mtime) || "—"],
     ],
   });
   // 整個雲端硬碟要掃很久：給 5 分鐘，逾時只在視窗裡說，不當成離線。視窗關掉後才回來的結果丟掉。
