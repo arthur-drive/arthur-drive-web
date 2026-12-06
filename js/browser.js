@@ -6,7 +6,7 @@
 
 import * as api from "./api.js";
 import { closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js";
-import { button, clear, h, icon } from "./dom.js";
+import { appendChildren, button, clear, h, icon } from "./dom.js";
 import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js";
 import { kindIcon, openPreview, renderPreview } from "./preview.js";
@@ -422,14 +422,15 @@ function drawHead() {
     view.headCheck = box;
     check = h("label", { class: "col col-check" }, box);
   }
-  clear(head).append(
+  // appendChildren：只能檢視的人沒有勾選框（check 是 null），原生的 append 會把 null 變成「null」這段字。
+  appendChildren(clear(head), [
     check,
     column("name", "名稱"),
     column("type", "類型"),
     column("mtime", "修改時間"),
     column("size", "大小"),
     h("span", { class: "col col-more" }),
-  );
+  ]);
   updateSelection();
 }
 
