@@ -1,0 +1,17 @@
+{
+  "android": {
+    "version": "0.4.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/latest/download/ArthurDrive-App.apk",
+    "min": "0.4.0"
+  },
+  "windows": {
+    "version": "0.4.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/latest/download/ArthurDrive-App-Setup.exe",
+    "min": "0.4.0"
+  },
+  "macos": {
+    "version": "0.4.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/latest/download/ArthurDrive-App.dmg",
+    "min": "0.4.0"
+  }
+}
