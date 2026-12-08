@@ -132,11 +132,6 @@ export function encodePath(path) {
   return splitPath(path).map(encodeURIComponent).join("/");
 }
 
-export function extension(name) {
-  const dot = String(name).lastIndexOf(".");
-  return dot > 0 ? String(name).slice(dot + 1).toLowerCase() : "";
-}
-
 /** 選取檔名時不含副檔名的部分（改名時先選這段）。 */
 export function stemLength(name) {
   const dot = String(name).lastIndexOf(".");

@@ -215,11 +215,7 @@ test("encodePath：每一段各自編碼，斜線留著", () => {
   eq(format.encodePath("/a//b/"), "a/b");
 });
 
-test("extension、stemLength：改名時只選檔名、不選副檔名", () => {
-  eq(format.extension("Photo.JPG"), "jpg");
-  eq(format.extension("a.tar.gz"), "gz");
-  eq(format.extension(".env"), "", "點開頭的是名稱，不是副檔名");
-  eq(format.extension("README"), "");
+test("stemLength：改名時只選檔名、不選副檔名", () => {
   eq(format.stemLength("報告.final.pdf"), 8);
   eq(format.stemLength(".env"), 4);
   eq(format.stemLength("README"), 6);
