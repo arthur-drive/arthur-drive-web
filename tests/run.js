@@ -3,7 +3,7 @@
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
 import * as api from "../js/api.js?v=1.1.0";
-import { SEARCH_TRUNCATED, archiveTooLarge, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited, uploadBatch, useDownloadOpener } from "../js/browser.js?v=1.1.0";
+import { SEARCH_TRUNCATED, archiveTooLarge, photoShareType, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited, uploadBatch, useDownloadOpener } from "../js/browser.js?v=1.1.0";
 import { appendChildren, button, clear, h, icon } from "../js/dom.js?v=1.1.0";
 import * as format from "../js/format.js?v=1.1.0";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js?v=1.1.0";
@@ -213,6 +213,18 @@ test("路徑：多的斜線拿掉，上一層、最後一段、接起來", () =>
 test("encodePath：每一段各自編碼，斜線留著", () => {
   eq(format.encodePath("相片/2026 #1/a?b&c%.txt"), "%E7%9B%B8%E7%89%87/2026%20%231/a%3Fb%26c%25.txt");
   eq(format.encodePath("/a//b/"), "a/b");
+});
+
+test("photoShareType：手機上能分享的圖片、影片才存進相簿，其他照舊下載", () => {
+  const phone = { touch: true, canShare: () => true };
+  eq(photoShareType("IMG_0001.JPG", phone), "image/jpeg");
+  eq(photoShareType("a.heic", phone), "image/heic");
+  eq(photoShareType("影片.MOV", phone), "video/quicktime");
+  eq(photoShareType("報告.pdf", phone), null, "不是圖片或影片");
+  eq(photoShareType("jpg", phone), null, "沒有副檔名");
+  eq(photoShareType(".png", phone), null, "點開頭的是名稱，不是副檔名");
+  eq(photoShareType("a.jpg", { touch: false, canShare: () => true }), null, "電腦（滑鼠）照舊下載成檔案");
+  eq(photoShareType("a.jpg", { touch: true, canShare: () => false }), null, "瀏覽器不能分享檔案就照舊下載");
 });
 
 test("stemLength：改名時只選檔名、不選副檔名", () => {

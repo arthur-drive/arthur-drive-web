@@ -5,7 +5,7 @@
 // 真正的關卡在服務：每個請求都重新檢查權限。
 
 import * as api from "./api.js?v=1.1.0";
-import { closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js?v=1.1.0";
+import { actionDialog, closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js?v=1.1.0";
 import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.1.0";
 import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js?v=1.1.0";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js?v=1.1.0";
@@ -1025,20 +1025,112 @@ function actionFailed(error, what) {
   if (error instanceof api.ApiError && error.status === 404) refresh();
 }
 
-/** 下載：先換一張 60 秒內有效、只能用一次的下載票，再讓瀏覽器去下載（登入憑證不放進網址）。 */
+/** 下載：先換一張 60 秒內有效、只能用一次的下載票，再讓瀏覽器去下載（登入憑證不放進網址）。
+ * 手機上的圖片與影片改成存進相簿（見 saveToPhotos）；不支援的瀏覽器照舊下載成檔案。 */
 export async function download(space, path) {
+  const name = baseName(path) || "檔案";
+  const type = photoShareType(name, shareEnvironment());
+  if (type && (await saveToPhotos(space, path, name, type))) return;
+  const url = await downloadTicket(space, path);
+  if (url) startDownload(url, name);
+}
+
+/** 換下載票，回傳網址；失敗時已經提示過，回傳 null。 */
+async function downloadTicket(space, path) {
   let ticket;
   try {
     ticket = await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/tickets`, { json: { path } });
   } catch (error) {
     actionFailed(error, "下載");
-    return;
+    return null;
   }
   if (typeof ticket?.url !== "string" || !ticket.url.startsWith("/web/v1/download/")) {
     toast("下載失敗：阿舍雲給的下載連結格式不對", { kind: "error" });
-    return;
+    return null;
   }
-  startDownload(ticket.url, baseName(path) || "檔案");
+  return ticket.url;
+}
+
+// ---------------------------------------------------------------- 手機：存進相簿
+
+// 手機瀏覽器下載的檔案會進「檔案」App 或「下載」資料夾，不會進相簿。圖片與影片改成：
+// 先整個抓下來，再用系統的分享選單（navigator.share）交出去，使用者選「儲存影像」／「儲存影片」就進相簿。
+// 分享選單一定要在使用者點擊的當下叫出來，所以抓好之後跳一個對話框，按「存到相簿」時才呼叫。
+const PHOTO_TYPES = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+};
+
+/** 整個放進記憶體再交給分享選單：太大的影片照舊下載成檔案，不讓手機的瀏覽器被撐爆。 */
+export const PHOTO_SHARE_LIMIT = 300 * 1024 * 1024;
+
+/** 這台裝置的情況：手指操作的螢幕（手機、平板），以及瀏覽器能不能分享這種檔案。 */
+function shareEnvironment() {
+  return {
+    touch: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+    canShare: (type, name) => {
+      try {
+        return typeof navigator.canShare === "function" && navigator.canShare({ files: [new File([], name, { type })] });
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
+/** 要存進相簿的話回傳檔案的 MIME 類型，不然回傳 null（照舊下載成檔案）。 */
+export function photoShareType(name, env) {
+  const dot = String(name).lastIndexOf(".");
+  const type = dot > 0 ? PHOTO_TYPES[String(name).slice(dot + 1).toLowerCase()] : undefined;
+  if (!type || !env.touch) return null;
+  return env.canShare(type, name) ? type : null;
+}
+
+/** 抓下來、問一次、交給分享選單。回傳 false 表示要改用一般的下載（例如檔案太大）；其他情況（含失敗）回傳 true。 */
+async function saveToPhotos(space, path, name, type) {
+  const url = await downloadTicket(space, path);
+  if (!url) return true;
+  const progress = toast(`正在下載「${name}」…`, { timeout: 0 });
+  const controller = new AbortController();
+  let blob;
+  try {
+    const response = await fetch(api.apiUrl(url), { referrerPolicy: "no-referrer", signal: controller.signal });
+    if (!response.ok) throw await api.toError(response);
+    const length = Number(response.headers.get("Content-Length") || 0);
+    if (length > PHOTO_SHARE_LIMIT) {
+      controller.abort();
+      progress.close();
+      return false;
+    }
+    blob = await response.blob();
+  } catch (error) {
+    progress.close();
+    actionFailed(error, "下載");
+    return true;
+  }
+  progress.close();
+  const file = new File([blob], name, { type });
+  const video = type.startsWith("video/");
+  await actionDialog({
+    title: `「${name}」下載好了`,
+    message: `按「存到相簿」，在跳出來的選單裡選「${video ? "儲存影片" : "儲存影像"}」就會存進相簿。`,
+    action: "存到相簿",
+    run: () => {
+      navigator.share({ files: [file] }).catch((error) => {
+        if (error?.name === "AbortError") return; // 使用者關掉分享選單
+        toast(`沒有存進相簿：${error?.message || error}。可以再按一次下載試試。`, { kind: "error", timeout: 10000 });
+      });
+    },
+  });
+  return true;
 }
 
 export const DOWNLOAD_MAYBE_FAILED = "下載可能沒有開始（下載連結失效或被瀏覽器擋下）。沒看到檔案的話，請再按一次下載。";

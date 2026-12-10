@@ -89,6 +89,33 @@ export async function confirmDialog({ title, message, confirm = "確定", cancel
 }
 
 /**
+ * 只有一個動作的對話框：按下去的當下（還在使用者點擊裡）呼叫 run()，再關掉對話框。
+ * 給一定要在使用者點擊當下呼叫的瀏覽器功能用（例如 navigator.share）：等對話框關掉、Promise 回來再呼叫，
+ * 有的瀏覽器會當成不是使用者要的而拒絕。回傳 true（按了動作）／false（取消）。
+ */
+export async function actionDialog({ title, message, action, run, cancel = "取消" }) {
+  const ids = dialogIds();
+  const result = await openDialog({
+    ids,
+    title,
+    describedBy: ids.message,
+    content: h("p", { id: ids.message, class: "dialog-message", text: message }),
+    actions: (finish) => [
+      button({ text: cancel, onclick: () => finish(false) }),
+      button({
+        text: action,
+        kind: "primary",
+        onclick: () => {
+          run();
+          finish(true);
+        },
+      }),
+    ],
+  });
+  return result === true;
+}
+
+/**
  * 輸入一段文字（新資料夾、改名）。validate(value) 回傳錯誤訊息或 null。
  * select：開啟時選取的字數（改名時只選檔名、不選副檔名）。回傳輸入的文字，取消時回傳 null。
  */
