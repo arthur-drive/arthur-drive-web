@@ -4,15 +4,15 @@
 // 畫面上看得到哪些按鈕，照服務回的 role（owner／editor／viewer）決定；這只是外觀，
 // 真正的關卡在服務：每個請求都重新檢查權限。
 
-import * as api from "./api.js?v=1.1.0";
-import { actionDialog, closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js?v=1.1.0";
-import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.1.0";
-import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js?v=1.1.0";
-import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js?v=1.1.0";
-import { kindIcon, openPreview, renderPreview } from "./preview.js?v=1.1.0";
-import * as store from "./store.js?v=1.1.0";
-import * as thumbs from "./thumbs.js?v=1.1.0";
-import * as uploads from "./upload.js?v=1.1.0";
+import * as api from "./api.js?v=1.2.0";
+import { actionDialog, closeMenu, confirmDialog, folderPicker, infoDialog, promptDialog, showMenu, toast } from "./dialogs.js?v=1.2.0";
+import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.2.0";
+import { baseName, countText, formatBytes, formatExactBytes, formatTime, joinPath, nameProblem, normalizeName, parentPath, splitPath, stemLength } from "./format.js?v=1.2.0";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "./listing.js?v=1.2.0";
+import { kindIcon, openPreview, renderPreview } from "./preview.js?v=1.2.0";
+import * as store from "./store.js?v=1.2.0";
+import * as thumbs from "./thumbs.js?v=1.2.0";
+import * as uploads from "./upload.js?v=1.2.0";
 
 const ROLE_NAMES = { owner: "擁有者", editor: "可以編輯", viewer: "只能檢視" };
 const REFRESH_AFTER_UPLOAD_MS = 800;

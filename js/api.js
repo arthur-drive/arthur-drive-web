@@ -6,8 +6,8 @@
 // - 帶登入憑證的請求被回 401：請 reauthenticate（重新登入）換新的憑證，再把同一個請求重送一次。
 //   這件事只在這裡做，所有呼叫的地方都不必各自處理。
 
-import { API_BASE } from "./config.js?v=1.1.0";
-import { encodePath } from "./format.js?v=1.1.0";
+import { API_BASE } from "./config.js?v=1.2.0";
+import { encodePath } from "./format.js?v=1.2.0";
 
 export const PING_TIMEOUT = 6000;
 const DEFAULT_TIMEOUT = 20000;

@@ -2,16 +2,16 @@
 // 只測不碰網路的部分；api.request 的測試把 fetch 換成假的，測完換回來。
 // 結果顯示在頁面上，也放在 window.testResults（{ passed, failed, failures }），方便用工具讀。
 
-import * as api from "../js/api.js?v=1.1.0";
-import { SEARCH_TRUNCATED, archiveTooLarge, photoShareType, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited, uploadBatch, useDownloadOpener } from "../js/browser.js?v=1.1.0";
-import { appendChildren, button, clear, h, icon } from "../js/dom.js?v=1.1.0";
-import * as format from "../js/format.js?v=1.1.0";
-import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js?v=1.1.0";
-import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js?v=1.1.0";
-import { decodeText, kindIcon } from "../js/preview.js?v=1.1.0";
-import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js?v=1.1.0";
-import * as store from "../js/store.js?v=1.1.0";
-import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js?v=1.1.0";
+import * as api from "../js/api.js?v=1.2.0";
+import { SEARCH_TRUNCATED, archiveTooLarge, photoShareType, forget as forgetFolder, init as initBrowser, open as openFolder, resultLocation, roleNote, settleLimited, uploadBatch, useDownloadOpener } from "../js/browser.js?v=1.2.0";
+import { appendChildren, button, clear, h, icon } from "../js/dom.js?v=1.2.0";
+import * as format from "../js/format.js?v=1.2.0";
+import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js?v=1.2.0";
+import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js?v=1.2.0";
+import { decodeText, kindIcon } from "../js/preview.js?v=1.2.0";
+import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js?v=1.2.0";
+import * as store from "../js/store.js?v=1.2.0";
+import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js?v=1.2.0";
 
 // ---------------------------------------------------------------- 小小的測試工具
 

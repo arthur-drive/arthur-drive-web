@@ -6,9 +6,9 @@
 //
 // 阿舍雲的憑證存在 localStorage：重新整理、開新分頁都還是登入的，按「登出」才清掉。
 
-import * as api from "./api.js?v=1.1.0";
-import { button, clear, h } from "./dom.js?v=1.1.0";
-import * as store from "./store.js?v=1.1.0";
+import * as api from "./api.js?v=1.2.0";
+import { button, clear, h } from "./dom.js?v=1.2.0";
+import * as store from "./store.js?v=1.2.0";
 
 const GIS_SRC = "https://accounts.google.com/gsi/client";
 

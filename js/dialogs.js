@@ -1,7 +1,7 @@
 // 對話框、選單與提示訊息。對話框用瀏覽器內建的 <dialog>（showModal 會自己擋住背後的畫面、
 // 把焦點留在對話框裡、按 Esc 關閉）。
 
-import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.1.0";
+import { appendChildren, button, clear, h, icon } from "./dom.js?v=1.2.0";
 
 // ---------------------------------------------------------------- 提示訊息
 

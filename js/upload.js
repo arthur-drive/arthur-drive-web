@@ -8,10 +8,10 @@
 // 檔案內容不在瀏覽器裡算 SHA-256：瀏覽器的 Web Crypto 不能一段一段算，1 GB 的檔案要整個讀進記憶體。
 // 完整性靠 HTTPS 與服務核對大小；服務收完才換上新檔，正式位置不會出現半個檔案。
 
-import * as api from "./api.js?v=1.1.0";
-import { choiceDialog } from "./dialogs.js?v=1.1.0";
-import { button, clear, h, icon } from "./dom.js?v=1.1.0";
-import { baseName, formatBytes } from "./format.js?v=1.1.0";
+import * as api from "./api.js?v=1.2.0";
+import { choiceDialog } from "./dialogs.js?v=1.2.0";
+import { button, clear, h, icon } from "./dom.js?v=1.2.0";
+import { baseName, formatBytes } from "./format.js?v=1.2.0";
 
 const STALL_MS = 60_000;
 const CONFIRM_WAIT_MS = 300_000; // 全部送出之後，等阿舍雲核對、換上新檔的時間

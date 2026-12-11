@@ -7,7 +7,7 @@
 //   還沒回來的取消，blob 網址 revoke 掉。
 // - 做不出縮圖（415）或其他錯誤就留著原本的類型圖示；連不上、太多請求不記成失敗，下次重畫再試。
 
-import * as api from "./api.js?v=1.1.0";
+import * as api from "./api.js?v=1.2.0";
 
 export const PARALLEL = 4;
 

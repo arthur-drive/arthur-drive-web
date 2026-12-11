@@ -7,10 +7,10 @@
 //
 // 只有 ping 不用登入，所以重試都用 ping；一個開著的分頁最多每 15 秒一次，算不上負擔。
 
-import * as api from "./api.js?v=1.1.0";
-import { clear, h, icon } from "./dom.js?v=1.1.0";
-import { formatIn, formatClock, formatTime, formatWindow } from "./format.js?v=1.1.0";
-import * as store from "./store.js?v=1.1.0";
+import * as api from "./api.js?v=1.2.0";
+import { clear, h, icon } from "./dom.js?v=1.2.0";
+import { formatIn, formatClock, formatTime, formatWindow } from "./format.js?v=1.2.0";
+import * as store from "./store.js?v=1.2.0";
 
 export const RETRY_DELAYS = [15_000, 30_000, 60_000, 120_000, 300_000];
 export const AFTER_WINDOW_START = 45_000;
