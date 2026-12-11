@@ -1026,7 +1026,7 @@ function actionFailed(error, what) {
 }
 
 /** 下載：先換一張 60 秒內有效、只能用一次的下載票，再讓瀏覽器去下載（登入憑證不放進網址）。
- * 手機上的圖片與影片改成存進相簿（見 saveToPhotos）；不支援的瀏覽器照舊下載成檔案。 */
+ * iPhone、iPad 上的圖片與影片改成存進照片（見 saveToPhotos）；其他裝置照舊下載成檔案。 */
 export async function download(space, path) {
   const name = baseName(path) || "檔案";
   const type = photoShareType(name, shareEnvironment());
@@ -1053,9 +1053,11 @@ async function downloadTicket(space, path) {
 
 // ---------------------------------------------------------------- 手機：存進相簿
 
-// 手機瀏覽器下載的檔案會進「檔案」App 或「下載」資料夾，不會進相簿。圖片與影片改成：
-// 先整個抓下來，再用系統的分享選單（navigator.share）交出去，使用者選「儲存影像」／「儲存影片」就進相簿。
+// 只有 iPhone、iPad 需要：Safari 下載的檔案會進「檔案」App，不會進「照片」。圖片與影片改成：
+// 先整個抓下來，再用系統的分享選單（navigator.share）交出去，使用者選「儲存影像」／「儲存影片」就進照片。
 // 分享選單一定要在使用者點擊的當下叫出來，所以抓好之後跳一個對話框，按「存到相簿」時才呼叫。
+// Android 不走這條：一般下載會存進「下載」資料夾，相簿 App 會自己列出來（跟長按圖片的「下載圖片」同一個地方），
+// 而且有些相簿（例如三星）的分享選單沒有「存到相簿」，繞一圈反而存不進去。
 const PHOTO_TYPES = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -1072,10 +1074,11 @@ const PHOTO_TYPES = {
 /** 整個放進記憶體再交給分享選單：太大的影片照舊下載成檔案，不讓手機的瀏覽器被撐爆。 */
 export const PHOTO_SHARE_LIMIT = 300 * 1024 * 1024;
 
-/** 這台裝置的情況：手指操作的螢幕（手機、平板），以及瀏覽器能不能分享這種檔案。 */
+/** 這台裝置的情況：是不是 iPhone、iPad（iPadOS 的 Safari 會自稱 Mac，靠觸控點數分辨），以及瀏覽器能不能分享這種檔案。 */
 function shareEnvironment() {
+  const agent = typeof navigator === "object" ? navigator.userAgent || "" : "";
   return {
-    touch: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+    apple: /\biP(hone|ad|od)\b/.test(agent) || (agent.includes("Macintosh") && navigator.maxTouchPoints > 1),
     canShare: (type, name) => {
       try {
         return typeof navigator.canShare === "function" && navigator.canShare({ files: [new File([], name, { type })] });
@@ -1090,7 +1093,7 @@ function shareEnvironment() {
 export function photoShareType(name, env) {
   const dot = String(name).lastIndexOf(".");
   const type = dot > 0 ? PHOTO_TYPES[String(name).slice(dot + 1).toLowerCase()] : undefined;
-  if (!type || !env.touch) return null;
+  if (!type || !env.apple) return null;
   return env.canShare(type, name) ? type : null;
 }
 

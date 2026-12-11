@@ -215,16 +215,16 @@ test("encodePath：每一段各自編碼，斜線留著", () => {
   eq(format.encodePath("/a//b/"), "a/b");
 });
 
-test("photoShareType：手機上能分享的圖片、影片才存進相簿，其他照舊下載", () => {
-  const phone = { touch: true, canShare: () => true };
-  eq(photoShareType("IMG_0001.JPG", phone), "image/jpeg");
-  eq(photoShareType("a.heic", phone), "image/heic");
-  eq(photoShareType("影片.MOV", phone), "video/quicktime");
-  eq(photoShareType("報告.pdf", phone), null, "不是圖片或影片");
-  eq(photoShareType("jpg", phone), null, "沒有副檔名");
-  eq(photoShareType(".png", phone), null, "點開頭的是名稱，不是副檔名");
-  eq(photoShareType("a.jpg", { touch: false, canShare: () => true }), null, "電腦（滑鼠）照舊下載成檔案");
-  eq(photoShareType("a.jpg", { touch: true, canShare: () => false }), null, "瀏覽器不能分享檔案就照舊下載");
+test("photoShareType：iPhone、iPad 上的圖片、影片才存進照片，其他照舊下載", () => {
+  const iphone = { apple: true, canShare: () => true };
+  eq(photoShareType("IMG_0001.JPG", iphone), "image/jpeg");
+  eq(photoShareType("a.heic", iphone), "image/heic");
+  eq(photoShareType("影片.MOV", iphone), "video/quicktime");
+  eq(photoShareType("報告.pdf", iphone), null, "不是圖片或影片");
+  eq(photoShareType("jpg", iphone), null, "沒有副檔名");
+  eq(photoShareType(".png", iphone), null, "點開頭的是名稱，不是副檔名");
+  eq(photoShareType("a.jpg", { apple: false, canShare: () => true }), null, "Android 與電腦直接下載（Android 的相簿會列出下載資料夾）");
+  eq(photoShareType("a.jpg", { apple: true, canShare: () => false }), null, "瀏覽器不能分享檔案就照舊下載");
 });
 
 test("stemLength：改名時只選檔名、不選副檔名", () => {
