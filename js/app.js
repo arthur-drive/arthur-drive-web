@@ -27,7 +27,6 @@ const state = {
   link: null, // { name, kind, access, email, expires_at }
   spaces: [],
   route: parseRoute(location.hash),
-  itemPlaces: new Map(), // 網址代號 → { space, path }（打開過的；上一頁回到 #item= 時不用再問服務）
   openedOnlySpace: false, // 只被分享一個項目時，剛登入已經自動打開過它（之後點回最上層就停在清單）
   shown: false, // 已經顯示過資料：之後斷線只在頂端顯示橫幅，不把整個畫面換掉
 };
@@ -236,7 +235,6 @@ function navigate(route, { replace = false } = {}) {
 function onPlace({ space, path, item }) {
   if (state.mode !== "user" || !item) return;
   if (state.route.space !== space || (state.route.path || "") !== (path || "")) return; // 已經換到別的位置了
-  state.itemPlaces.set(item, { space, path });
   state.route = { ...state.route, item };
   const hash = formatRoute({ item });
   if (location.hash !== hash) history.replaceState(null, "", hash);
@@ -244,7 +242,6 @@ function onPlace({ space, path, item }) {
 
 function onRouteChange() {
   const next = parseRoute(location.hash);
-  if (next.item && state.itemPlaces.has(next.item)) Object.assign(next, state.itemPlaces.get(next.item));
   const previous = state.route;
   state.route = next;
   closePreview();
@@ -278,7 +275,7 @@ async function showRoute() {
       return;
     }
     if (state.route !== route) return; // 等的時候已經換到別的位置了
-    state.itemPlaces.set(route.item, { space: place.space, path: place.path });
+    // 每次都問服務，不記住代號對到的位置：項目可能已經被改名或搬走（上一頁回到舊的 #item= 也一樣）。
     route.space = place.space;
     route.path = place.path;
   }
@@ -292,15 +289,24 @@ async function showRoute() {
     browser.showSpaces(state.spaces);
     return;
   }
-  if (!state.spaces.some((space) => space.id === route.space)) {
+  if (!hasSpace(route.space)) {
+    // 分頁打開之後才分享給這個人的：清單是打開時拿的，先重新拿一次。
+    await refreshSpaces();
+    if (state.route !== route) return;
+  }
+  if (!hasSpace(route.space)) {
     // 舊的分享網址（#space=s<編號>）而且不是那一筆的成員：擁有者打開它在雲端硬碟裡的位置；其他人照那筆分享
     // 現在的位置、用自己的權限找要從哪裡打開（例如有上層資料夾的人打開別人那筆子資料夾的網址）。
     const shareId = shareIdOf(route.space);
     if (shareId !== null) {
       try {
         const location = await api.request("GET", `/web/v1/shares/${shareId}/location`);
-        navigate(ownerRouteFor(location, route), { replace: true });
-        return;
+        if (state.route !== route) return;
+        if (hasSpace(location.space)) {
+          navigate(ownerRouteFor(location, route), { replace: true });
+          return;
+        }
+        // 換到的空間還是不在清單裡：不再導過去（會一直繞圈），照「找不到」。
       } catch (error) {
         if (!(error instanceof api.ApiError && (error.status === 404 || error.status === 403))) throw error;
       }
@@ -309,6 +315,17 @@ async function showRoute() {
     return;
   }
   await browser.open(route.space, route.path);
+}
+
+function hasSpace(id) {
+  return state.spaces.some((space) => space.id === id);
+}
+
+/** 重新拿一次這個人能進的空間（分頁打開之後才分享給他的不在舊的清單裡）。 */
+async function refreshSpaces() {
+  const me = await api.request("GET", "/web/v1/me");
+  state.me = me;
+  state.spaces = me.spaces;
 }
 
 window.addEventListener("hashchange", onRouteChange);
