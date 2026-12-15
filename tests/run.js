@@ -9,7 +9,7 @@ import * as format from "../js/format.js?v=1.2.0";
 import { filterEntries, normalizeSort, rangeBetween, sortEntries, toggleSort, typeName } from "../js/listing.js?v=1.2.0";
 import { AFTER_WINDOW_START, RETRY_DELAYS, describeSchedule, nextDelay, upcomingWindows } from "../js/offline.js?v=1.2.0";
 import { decodeText, kindIcon } from "../js/preview.js?v=1.2.0";
-import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js?v=1.2.0";
+import { formatRoute, isItemCode, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "../js/route.js?v=1.2.0";
 import * as store from "../js/store.js?v=1.2.0";
 import { enqueue as enqueueUploads, forgetFinished as forgetUploads, init as initUploads, readDrop, readFolderInput } from "../js/upload.js?v=1.2.0";
 
@@ -371,6 +371,22 @@ test("shareIdOf、ownerRouteFor：分享的網址（#space=s12）給擁有者時
   eq(shareIdOf("s12x"), null);
   same(ownerRouteFor({ space: "drive", path: "相片/2026" }, { space: "s12", path: "" }), { space: "drive", path: "相片/2026" });
   same(ownerRouteFor({ space: "drive", path: "相片" }, { space: "s12", path: "夏天" }), { space: "drive", path: "相片/夏天" });
+});
+
+test("網址代號：#item=<代號>", () => {
+  same(parseRoute("#item=AbC-_123"), { link: null, item: "AbC-_123", space: null, path: "" });
+  same(parseRoute("#link=L&item=X"), { link: "L", space: "link", path: "" }, "連結優先");
+  eq(formatRoute({ item: "AbC-_123" }), "#item=AbC-_123");
+  eq(formatRoute({ item: "X", space: "drive", path: "a" }), "#space=drive&path=a", "有空間時照空間組（畫面裡點來點去）");
+  same(parseRoute(formatRoute({ item: "AbC-_123" })), { link: null, item: "AbC-_123", space: null, path: "" });
+  ok(sameRoute({ item: "X", space: null }, { item: "X", space: null }), "還沒換成位置的同一個代號");
+  ok(!sameRoute({ item: "X", space: null }, { item: "Y", space: "drive", path: "" }), "不同的代號");
+  ok(sameRoute({ item: "X", space: "drive", path: "a" }, { space: "drive", path: "a" }), "換好位置後照位置比");
+  ok(isItemCode("AbCdEfGhIjKlMnOpQr-_12"), "22 個 base64url 字元");
+  for (const bad of ["..", ".", "%2e%2e", "AbCdEfGhIjKlMnOpQr-_1", "AbCdEfGhIjKlMnOpQr-_1/", "AbCdEfGhIjKlMnOpQr-.12", "", null]) {
+    ok(!isItemCode(bad), `不是代號：${bad}`);
+  }
+  same(parseRoute("#item=.."), { link: null, item: "..", space: null, path: "" }, "解析照舊，打開前才擋");
 });
 
 test("sameRoute", () => {

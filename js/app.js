@@ -12,7 +12,7 @@ import { button, clear, h, icon } from "./dom.js?v=1.2.0";
 import { formatDay, formatTime } from "./format.js?v=1.2.0";
 import * as offline from "./offline.js?v=1.2.0";
 import { closePreview } from "./preview.js?v=1.2.0";
-import { formatRoute, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "./route.js?v=1.2.0";
+import { formatRoute, isItemCode, ownerRouteFor, parseRoute, sameRoute, shareIdOf } from "./route.js?v=1.2.0";
 import { SESSION_KEY } from "./store.js?v=1.2.0";
 import * as uploads from "./upload.js?v=1.2.0";
 
@@ -27,6 +27,7 @@ const state = {
   link: null, // { name, kind, access, email, expires_at }
   spaces: [],
   route: parseRoute(location.hash),
+  itemPlaces: new Map(), // 網址代號 → { space, path }（打開過的；上一頁回到 #item= 時不用再問服務）
   openedOnlySpace: false, // 只被分享一個項目時，剛登入已經自動打開過它（之後點回最上層就停在清單）
   shown: false, // 已經顯示過資料：之後斷線只在頂端顯示橫幅，不把整個畫面換掉
 };
@@ -42,6 +43,7 @@ browser.init({
   hrefFor: formatRoute,
   onOffline: (fullScreen) => goOffline(fullScreen),
   reboot: () => boot(),
+  onPlace,
   identity,
 });
 
@@ -230,8 +232,19 @@ function navigate(route, { replace = false } = {}) {
   }
 }
 
+/** 打開了一個位置，服務給了它的網址代號：網址列換成 #item=<代號>（不多一筆上一頁的紀錄）。 */
+function onPlace({ space, path, item }) {
+  if (state.mode !== "user" || !item) return;
+  if (state.route.space !== space || (state.route.path || "") !== (path || "")) return; // 已經換到別的位置了
+  state.itemPlaces.set(item, { space, path });
+  state.route = { ...state.route, item };
+  const hash = formatRoute({ item });
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+
 function onRouteChange() {
   const next = parseRoute(location.hash);
+  if (next.item && state.itemPlaces.has(next.item)) Object.assign(next, state.itemPlaces.get(next.item));
   const previous = state.route;
   state.route = next;
   closePreview();
@@ -250,6 +263,25 @@ async function showRoute() {
     await browser.open("link", route.path);
     return;
   }
+  if (route.item && !route.space) {
+    // #item=<代號>：問服務這個項目對這個人要從哪裡打開（照他自己的權限）。
+    let place;
+    if (!isItemCode(route.item)) {
+      showItemNotFound(); // 格式不對的一定找不到，不送出（見 isItemCode）
+      return;
+    }
+    try {
+      place = await api.request("GET", `/web/v1/items/${encodeURIComponent(route.item)}`);
+    } catch (error) {
+      if (!(error instanceof api.ApiError && error.code === "item_not_found")) throw error;
+      if (state.route === route) showItemNotFound();
+      return;
+    }
+    if (state.route !== route) return; // 等的時候已經換到別的位置了
+    state.itemPlaces.set(route.item, { space: place.space, path: place.path });
+    route.space = place.space;
+    route.path = place.path;
+  }
   if (!route.space) {
     // 只被分享一個項目的人，剛登入時直接打開它；之後從路徑點回「阿舍雲端硬碟」就停在清單。
     if (state.spaces.length === 1 && !state.openedOnlySpace) {
@@ -261,22 +293,19 @@ async function showRoute() {
     return;
   }
   if (!state.spaces.some((space) => space.id === route.space)) {
-    // 擁有者點了分享的網址（#space=s<編號>，阿舍雲管理複製給別人的那種）：打開它在雲端硬碟裡的位置。
-    const shareId = state.me?.role === "owner" ? shareIdOf(route.space) : null;
+    // 舊的分享網址（#space=s<編號>）而且不是那一筆的成員：擁有者打開它在雲端硬碟裡的位置；其他人照那筆分享
+    // 現在的位置、用自己的權限找要從哪裡打開（例如有上層資料夾的人打開別人那筆子資料夾的網址）。
+    const shareId = shareIdOf(route.space);
     if (shareId !== null) {
       try {
         const location = await api.request("GET", `/web/v1/shares/${shareId}/location`);
         navigate(ownerRouteFor(location, route), { replace: true });
         return;
       } catch (error) {
-        if (!(error instanceof api.ApiError && error.status === 404)) throw error;
-        toast("找不到這一筆分享，可能已經收回。", { kind: "error" });
-        navigate({ space: null, path: "" }, { replace: true });
-        return;
+        if (!(error instanceof api.ApiError && (error.status === 404 || error.status === 403))) throw error;
       }
     }
-    toast("找不到這個項目，可能已經不再分享給你。", { kind: "error" });
-    navigate({ space: null, path: "" }, { replace: true });
+    showItemNotFound();
     return;
   }
   await browser.open(route.space, route.path);
@@ -473,6 +502,16 @@ function appLink() {
 
 function showLoading(text) {
   clear(main).append(h("section", { class: "notice" }, h("div", { class: "spinner", "aria-hidden": "true" }), h("p", { class: "muted", text })));
+}
+
+/** 網址打不開：不存在、不見了、在垃圾桶、沒有權限都是同一句話（服務也不透露是哪一種）。不放換帳號的按鈕。 */
+function showItemNotFound() {
+  showNotice({
+    icon: "lock",
+    title: "找不到這個項目",
+    message: "找不到這個項目，或你目前登入的帳號沒有權限。",
+    actions: [button({ icon: "folder", text: "回到阿舍雲端硬碟", kind: "primary", onclick: () => navigate({ space: null, path: "" }) })],
+  });
 }
 
 function showNotice({ icon: iconName, title, message, actions = [] }) {

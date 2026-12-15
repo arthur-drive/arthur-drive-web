@@ -191,6 +191,8 @@ export async function open(space, path, { quiet = false } = {}) {
   const search = sameLocation ? view.search : null;
   if (listing.type === "dir") renderFolder(space, path, listing, filter, selected, search);
   else renderFile(space, path, listing);
+  // 目前位置的網址代號（登入的人才有）：網址列換成 #item=<代號>，隨時可以直接複製給別人。
+  if (listing.item) ctx.onPlace?.({ space, path, item: listing.item });
 }
 
 export function refresh({ quiet = true } = {}) {
@@ -688,6 +690,7 @@ function menuFor(entry, entryPath, files) {
     items.push({ icon: "eye", text: "預覽", onclick: () => preview(files, files.indexOf(entry)) });
     items.push({ icon: "download", text: "下載", onclick: () => download(space, entryPath) });
   }
+  if (ctx.mode() === "user") items.push({ icon: "link", text: "複製網址", onclick: () => copyAddress(space, entryPath) });
   // 清單裡的項目都在分享的起點底下，所以可以編輯的人都能改名、搬移、刪除（起點本身不會出現在清單裡）。
   items.push(...organizeItems(space, entry, entryPath, role));
   return items;
@@ -1010,6 +1013,24 @@ function renderFile(space, path, listing) {
 }
 
 // ---------------------------------------------------------------- 動作
+
+/** 複製一個項目的網址（#item=<代號>）：誰打開都照他自己的權限算，所以可以直接給任何看得到它的人。 */
+async function copyAddress(space, entryPath) {
+  let item;
+  try {
+    ({ item } = await api.request("POST", api.spaceUrl(space, "item", entryPath)));
+  } catch (error) {
+    actionFailed(error, "複製網址");
+    return;
+  }
+  const url = `${location.origin}${location.pathname}#item=${encodeURIComponent(item)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("已複製網址", { kind: "success" });
+  } catch {
+    toast(`沒辦法自動複製，請手動複製這個網址：${url}`, { kind: "info", timeout: 15000 });
+  }
+}
 
 function actionFailed(error, what) {
   if (error instanceof api.OfflineError) {

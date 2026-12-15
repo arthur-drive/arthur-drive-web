@@ -77,9 +77,9 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 
 ### 網址：位置放在 `#` 後面
 
-網址的格式是 `#space=<空間>&path=<位置>`；連結（公開與不公開）是 `#link=<隨機碼>&path=<位置>`。`#` 後面的部分不會送到 GitHub，所以連結的隨機碼與檔案位置都不會出現在 GitHub 的紀錄裡；網頁呼叫服務時，連結的隨機碼放在 `X-Arthur-Link` 標頭裡，不放在網址。
+登入的人看到的網址是 `#item=<代號>`：代表「哪個項目」，不代表「給誰」，誰複製都一樣，打開時照每個人自己的權限算，項目改名或搬移（在檔案總管也一樣）之後照樣能用。網頁打開它時先向服務問這個項目對自己要從哪裡打開（`GET /web/v1/items/<代號>`），之後在畫面裡點來點去用的是 `#space=<空間>&path=<位置>`，每打開一個位置就把網址列換成那個位置的 `#item=`（不多一筆上一頁的紀錄），所以網址列隨時可以直接複製給別人；檔案的網址用選單的「複製網址」。打不開時（不存在、在垃圾桶、沒有權限）一律只說「找不到這個項目，或你目前登入的帳號沒有權限。」，沒登入時照樣先登入、登入後再打開。連結（公開與不公開）是 `#link=<隨機碼>&path=<位置>`。`#` 後面的部分不會送到 GitHub，所以連結的隨機碼與檔案位置都不會出現在 GitHub 的紀錄裡；網頁呼叫服務時，連結的隨機碼放在 `X-Arthur-Link` 標頭裡，不放在網址。
 
-擁有者打開分享的網址（`#space=s<編號>`，阿舍雲管理複製給別人的那種）時，網頁向服務問那筆分享在雲端硬碟裡的位置，改成打開那裡，不顯示「找不到」；分享已經收回時才說找不到。
+舊的分享網址（`#space=s<編號>`）照樣能用：那一筆的成員直接打開；其他人（擁有者、或有上層資料夾的人）網頁向服務問那筆分享現在在哪裡、用自己的權限從哪裡打開，打開後網址列換成 `#item=`；都打不開時是同一句「找不到」。
 
 ### 下載 App 的入口
 
@@ -282,9 +282,9 @@ If the first request (a ping) gets no answer within 6 seconds, the offline scree
 
 ### Addresses: the location goes after `#`
 
-The address format is `#space=<space>&path=<location>`; a link (public or unlisted) is `#link=<random code>&path=<location>`. The part after `#` is never sent to GitHub, so neither a link's code nor file locations show up in GitHub's logs; when the web app calls the service, a link's code travels in the `X-Arthur-Link` header, not in the URL.
+Signed-in people see addresses of the form `#item=<code>`: it names an item, not who it is for, is the same whoever copies it, is judged by each person's own access, and keeps working after the item is renamed or moved (in File Explorer too). To open one, the web app first asks the service where that item opens for this person (`GET /web/v1/items/<code>`); moving around inside uses `#space=<space>&path=<location>`, and each time a location opens the address bar is replaced with that location's `#item=` (without an extra back-button entry), so the address bar can be copied for someone else at any time; a file's address comes from "複製網址" (Copy address) in its menu. When it cannot be opened (missing, in the trash, no access) the page only says "找不到這個項目，或你目前登入的帳號沒有權限。" (Item not found, or the signed-in account has no access); someone not signed in signs in first and it opens afterwards. A link (public or unlisted) is `#link=<random code>&path=<location>`. The part after `#` is never sent to GitHub, so neither a link's code nor file locations show up in GitHub's logs; when the web app calls the service, a link's code travels in the `X-Arthur-Link` header, not in the URL.
 
-When the owner opens a share's address (`#space=s<id>`, the kind the manager copies for others), the web app asks the service where that share is in the drive and opens it there instead of saying it can't be found; it only says so when the share has been revoked.
+Old share addresses (`#space=s<id>`) still work: members of that share open it directly; for anyone else (the owner, or someone with a parent folder) the web app asks the service where the share is now and where to open it with their own access, and the address bar then switches to `#item=`; if neither works it is the same "not found".
 
 ### Getting to the app download page
 
