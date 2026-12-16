@@ -837,6 +837,39 @@ test("資料夾的標題列：每個人都有全選的勾選框（選了可以�
   }
 });
 
+test("右鍵：在一列上按右鍵打開跟 ⋮ 一樣的選單，開在滑鼠的位置；Shift＋右鍵照樣是瀏覽器的選單", async () => {
+  const main = h("main");
+  initBrowser(folderContext(main, () => "editor"));
+  const fake = fakeFetch(() => jsonResponse(200, { type: "dir", role: "editor", mtime: null, entries: [{ name: "a.txt", type: "file", size: 1, mtime: null, preview: "text" }] }));
+  const menuItems = () => [...document.querySelectorAll(".menu .menu-item")].map((node) => node.textContent);
+  const close = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  try {
+    await openFolder("link", "");
+    const row = main.querySelector("li.row");
+    row.querySelector(".row-more").click();
+    const fromMore = menuItems();
+    ok(fromMore.length > 0, "⋮ 有選單");
+    close();
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const shifted = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40, shiftKey: true });
+    row.dispatchEvent(shifted);
+    ok(!shifted.defaultPrevented && !document.querySelector(".menu"), "Shift＋右鍵不攔");
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40 });
+    row.dispatchEvent(right);
+    if (fine) {
+      ok(right.defaultPrevented, "有滑鼠的裝置：攔下瀏覽器的選單");
+      same(menuItems(), fromMore, "跟 ⋮ 一樣");
+      eq(document.querySelector(".menu").style.left, `${30 + window.scrollX}px`, "開在滑鼠的位置");
+    } else {
+      ok(!right.defaultPrevented, "沒有滑鼠的裝置不攔");
+    }
+  } finally {
+    close();
+    forgetFolder();
+    fake.restore();
+  }
+});
+
 test("大圖示：切換後記住，圖片的格子先放類型圖示等縮圖；往回切是清單", async () => {
   const main = h("main");
   initBrowser(folderContext(main, () => "viewer"));

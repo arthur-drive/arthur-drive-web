@@ -276,9 +276,12 @@ export function closeMenu() {
   anchor.setAttribute("aria-expanded", "false");
 }
 
-/** 在 anchor 旁邊打開一個選單。items：[{ icon, text, onclick, danger }]，null 代表分隔線。 */
-export function showMenu(anchor, items) {
-  const reopen = openMenu?.anchor === anchor;
+/**
+ * 在 anchor 旁邊打開一個選單。items：[{ icon, text, onclick, danger }]，null 代表分隔線。
+ * at：{ x, y }（右鍵的位置，視窗座標）就開在那裡；這時再按一次同一列不是「關掉」，而是在新的位置重開。
+ */
+export function showMenu(anchor, items, { at = null } = {}) {
+  const reopen = !at && openMenu?.anchor === anchor;
   closeMenu();
   if (reopen) return; // 再按一次同一個按鈕：關掉
   const menu = h("div", { class: "menu", role: "menu" });
@@ -306,10 +309,11 @@ export function showMenu(anchor, items) {
     );
   }
   document.body.append(menu);
-  const rect = anchor.getBoundingClientRect();
+  const rect = at ? { left: at.x, right: at.x, top: at.y, bottom: at.y } : anchor.getBoundingClientRect();
   const width = menu.offsetWidth;
   const height = menu.offsetHeight;
-  const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+  // 開在按鈕旁時右緣對齊按鈕；開在滑鼠的位置時左上角在滑鼠那裡。都不超出視窗。
+  const left = Math.max(8, Math.min(at ? rect.left : rect.right - width, window.innerWidth - width - 8));
   const below = rect.bottom + 4 + height <= window.innerHeight - 8;
   menu.style.setProperty("left", `${left + window.scrollX}px`);
   menu.style.setProperty("top", `${(below ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)) + window.scrollY}px`);

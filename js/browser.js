@@ -528,9 +528,10 @@ function drawRows() {
     }
     const more = button({ icon: "more", label: `「${entry.name}」的動作`, kind: "icon row-more" });
     more.setAttribute("aria-haspopup", "menu");
+    const itemsFor = () => menuFor(entry, entryPath, files);
     more.addEventListener("click", (event) => {
       event.stopPropagation();
-      showMenu(more, menuFor(entry, entryPath, files));
+      showMenu(more, itemsFor());
     });
     const li = h(
       "li",
@@ -542,6 +543,7 @@ function drawRows() {
       h("span", { class: "row-size", text: isDir ? "—" : formatBytes(entry.size) }),
       more,
     );
+    rowMenu(li, more, itemsFor);
     rows.append(li);
     if (box) view.rowsByName.set(entry.name, { li, box });
   }
@@ -930,8 +932,7 @@ function resultRow(result, location, results, role, rerun) {
       : h("button", { type: "button", class: "row-main", onclick: showPreview }, typeIcon, text);
   const more = button({ icon: "more", label: `「${item.name}」的動作`, kind: "icon row-more" });
   more.setAttribute("aria-haspopup", "menu");
-  more.addEventListener("click", (event) => {
-    event.stopPropagation();
+  const itemsFor = () => {
     const items = [];
     if (isDir) {
       items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, item.path)) });
@@ -945,9 +946,13 @@ function resultRow(result, location, results, role, rerun) {
     if (item.path) items.push({ icon: "folder", text: "打開所在資料夾", onclick: () => ctx.navigate(routeFor(space, parentPath(item.path))) });
     // 分享的起點本身（最上層找到的分享）不能改名、搬移、刪除。
     if (item.path) items.push(...organizeItems(space, item, item.path, role, rerun));
-    showMenu(more, items);
+    return items;
+  };
+  more.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showMenu(more, itemsFor());
   });
-  return h(
+  const li = h(
     "li",
     { class: `row ${isDir ? "is-dir" : "is-file"}` },
     main,
@@ -956,6 +961,24 @@ function resultRow(result, location, results, role, rerun) {
     h("span", { class: "row-size", text: isDir || item.size === undefined ? "—" : formatBytes(item.size) }),
     more,
   );
+  rowMenu(li, more, itemsFor);
+  return li;
+}
+
+/** 有滑鼠的裝置（電腦）：在一列上按右鍵，打開跟那一列 ⋮ 一樣的選單。 */
+const fineMouse = window.matchMedia?.("(hover: hover) and (pointer: fine)");
+
+/**
+ * 手機不攔（iOS 長按不送這個事件；Android 長按會送，攔了會蓋掉長按連結的系統選單），照舊用 ⋮。
+ * Shift＋右鍵照樣是瀏覽器的選單（例如要「在新分頁開啟」）。用鍵盤的選單鍵打開時沒有滑鼠位置：開在 ⋮ 旁邊。
+ */
+function rowMenu(li, more, itemsFor) {
+  li.addEventListener("contextmenu", (event) => {
+    if (event.shiftKey || !fineMouse?.matches) return;
+    event.preventDefault();
+    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+    showMenu(more, itemsFor(), fromKeyboard ? {} : { at: { x: event.clientX, y: event.clientY } });
+  });
 }
 
 function preview(files, index) {
