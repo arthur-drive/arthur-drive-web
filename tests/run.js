@@ -904,6 +904,37 @@ test("大圖示：切換後記住，圖片的格子先放類型圖示等縮圖�
   }
 });
 
+test("資料夾的選單有「下載」：打包那一個資料夾（上一層＋名稱），檔案的選單照舊直接下載", async () => {
+  const main = h("main");
+  initBrowser(folderContext(main, () => "viewer"));
+  const fake = fakeFetch((url, init) => {
+    if (url.endsWith("/archives") && init.method === "POST") return jsonResponse(202, { id: "f1" });
+    if (url.endsWith("/archives/f1")) return jsonResponse(200, { state: "ready", done: 1, total: 1 });
+    if (url.endsWith("/archives/f1/ticket")) return jsonResponse(200, { url: "/web/v1/download/zip1", expires_in: 60 });
+    return jsonResponse(200, { type: "dir", role: "viewer", mtime: null, entries: [{ name: "照片", type: "dir", mtime: null }] });
+  });
+  const opened = [];
+  useDownloadOpener((src) => opened.push(src));
+  try {
+    await openFolder("link", "旅行");
+    main.querySelector("li.row .row-more").click();
+    const item = [...document.querySelectorAll(".menu .menu-item")].find((node) => node.textContent === "下載");
+    ok(item, "資料夾的選單有「下載」");
+    item.click();
+    for (let waited = 0; waited < 50 && !opened.length; waited += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const start = fake.calls.find((call) => call.url.endsWith("/archives"));
+    same(JSON.parse(start.init.body), { base: "旅行", names: ["照片"] }, "打包那一個資料夾");
+    eq(opened.length, 1, "開始下載");
+  } finally {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    useDownloadOpener();
+    forgetFolder();
+    fake.restore();
+  }
+});
+
 test("批次下載：選兩個 → 打包 → 等好了 → 換票，用 iframe 下載", async () => {
   const main = h("main");
   initBrowser(folderContext(main, () => "viewer"));

@@ -687,6 +687,7 @@ function menuFor(entry, entryPath, files) {
   const items = [];
   if (entry.type === "dir") {
     items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, entryPath)) });
+    items.push({ icon: "download", text: "下載", onclick: () => downloadFolder(space, entryPath) });
     items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(space, entry, entryPath) });
   } else {
     items.push({ icon: "eye", text: "預覽", onclick: () => preview(files, files.indexOf(entry)) });
@@ -936,6 +937,8 @@ function resultRow(result, location, results, role, rerun) {
     const items = [];
     if (isDir) {
       items.push({ icon: "folder", text: "打開", onclick: () => ctx.navigate(routeFor(space, item.path)) });
+      // 分享的起點本身（最上層找到的分享）沒有上一層可以打包，不給下載。
+      if (item.path) items.push({ icon: "download", text: "下載", onclick: () => downloadFolder(space, item.path) });
       items.push({ icon: "info", text: "資料夾資訊", onclick: () => folderInfo(space, item, item.path) });
     } else if (item.share) {
       items.push({ icon: "eye", text: "打開", onclick: () => ctx.navigate(routeFor(space, "")) });
@@ -1221,19 +1224,29 @@ async function downloadSelected() {
     download(space, joinPath(path, chosen[0].name));
     return;
   }
+  const zipName = `${path ? baseName(path) : spaceInfo(space)?.name || "阿舍雲"}.zip`;
+  await downloadArchive(space, path, chosen.map((entry) => entry.name), zipName, clearSelection);
+}
+
+/** 下載一個資料夾（選單的「下載」）：請服務打包成「資料夾名稱.zip」，跟選取多項的下載同一套。 */
+function downloadFolder(space, folderPath) {
+  const name = baseName(folderPath);
+  return downloadArchive(space, parentPath(folderPath), [name], `${name}.zip`);
+}
+
+/** 請服務把 base 底下的 names 打包成 zip，好了再下載；started 在服務接受之後呼叫。 */
+async function downloadArchive(space, base, names, zipName, started = () => {}) {
   if (archiveJob) {
     toast("已經有一個在打包了，等它好了再試", { kind: "info" });
     return;
   }
-  const zipName = `${path ? baseName(path) : spaceInfo(space)?.name || "阿舍雲"}.zip`;
-  archiveJob = { space, path };
-  const progress = toast(`準備打包 ${chosen.length} 個項目…`, { timeout: 0 });
+  archiveJob = { space, path: base };
+  const progress = toast(names.length === 1 ? `準備打包「${names[0]}」…` : `準備打包 ${names.length} 個項目…`, { timeout: 0 });
   try {
-    const started = await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/archives`, {
-      json: { base: path, names: chosen.map((entry) => entry.name) },
+    const { id } = await api.request("POST", `/web/v1/spaces/${encodeURIComponent(space)}/archives`, {
+      json: { base, names },
     });
-    clearSelection();
-    const id = started.id;
+    started();
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, ARCHIVE_POLL_MS));
       const state = await api.request("GET", `/web/v1/archives/${encodeURIComponent(id)}`);
