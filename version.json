@@ -2,16 +2,19 @@
   "android": {
     "version": "1.4.0",
     "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-1.4.0.apk",
-    "min": "0.4.0"
+    "min": "0.4.0",
+    "sha256": "7573badf591ce7a7868539e7787758499cc58a4a4069302f50fa254598076e2e"
   },
   "windows": {
     "version": "1.4.0",
     "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-Setup-1.4.0.exe",
-    "min": "0.4.0"
+    "min": "0.4.0",
+    "sha256": "b51d9728bc1eb9c64a75ad0f950d2c05599f66e9c1a2b85c64fb02849d045693"
   },
   "macos": {
     "version": "1.4.0",
     "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-1.4.0.dmg",
-    "min": "0.4.0"
+    "min": "0.4.0",
+    "sha256": "852edd0b12a1693a53972f78244ac3ca9a7a463e4e4e9d5171666cfb81e5bc87"
   }
 }

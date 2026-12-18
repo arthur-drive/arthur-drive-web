@@ -112,7 +112,7 @@ arthur-drive-web/
 ├─ index.html          頁面骨架、Content-Security-Policy、圖示、程式載入失敗時的說明
 ├─ privacy.html        隱私權政策（中英文；Google 的 OAuth 同意畫面發布成正式版時要填它的網址）
 ├─ download.html       下載 App 的頁面（中英文；安裝檔在 App 的 GitHub Release，這裡只放連結與安裝說明）
-├─ version.json        App 檢查新版時讀的版本資訊（照 android、windows、macos 分開）
+├─ version.json        App 檢查新版時讀的版本資訊（照 android、windows、macos 分開；每個平台的 sha256 是 Release 上那個安裝檔的 SHA-256，App 下載後比對，不符就不打開。換了安裝檔一定要跟著改）
 ├─ css/style.css       外觀（手機與電腦共用）
 ├─ img/                favicon 與加到主畫面用的圖示：跟 App 同一套（金底深藍線），取自 arthur-drive-app 的 tool/make_icons.ps1 產生的檔案
 ├─ js/
@@ -317,7 +317,7 @@ arthur-drive-web/
 ├─ index.html          page skeleton, Content-Security-Policy, icons, the explanation shown if scripts fail to load
 ├─ privacy.html        the privacy policy (Chinese and English; its address goes into Google's OAuth consent screen when publishing it to production)
 ├─ download.html       the app download page (Chinese and English; the installers are on the app's GitHub Releases, this page only links to them and explains installation)
-├─ version.json        the version information the app reads when checking for updates (split by android, windows, macos)
+├─ version.json        the version information the app reads when checking for updates (split by android, windows, macos; each platform's sha256 is the SHA-256 of that installer on the Release: the app checks it after downloading and refuses to open a mismatch, so update it whenever the installer changes)
 ├─ css/style.css       the look (shared by phone and desktop)
 ├─ img/                favicon and home-screen icons: the same set as the app (navy lines on gold), taken from the files arthur-drive-app's tool/make_icons.ps1 generates
 ├─ js/
