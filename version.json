@@ -1,20 +1,20 @@
 {
   "android": {
-    "version": "1.4.0",
-    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-1.4.0.apk",
+    "version": "2.0.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v2.0.0/ArthurDrive-App-2.0.0.apk",
     "min": "0.4.0",
-    "sha256": "7573badf591ce7a7868539e7787758499cc58a4a4069302f50fa254598076e2e"
+    "sha256": "76ae705c34a2de6cf433844ea41ab0849e0da62b5650dc1d8c0c0c76e77b2be4"
   },
   "windows": {
-    "version": "1.4.0",
-    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-Setup-1.4.0.exe",
+    "version": "2.0.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v2.0.0/ArthurDrive-App-Setup-2.0.0.exe",
     "min": "0.4.0",
-    "sha256": "b51d9728bc1eb9c64a75ad0f950d2c05599f66e9c1a2b85c64fb02849d045693"
+    "sha256": "8a05bcb98bec10b83dafbbebb3bd64a19af1157099aa395b8b5fcc5440d0090b"
   },
   "macos": {
-    "version": "1.4.0",
-    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v1.4.0/ArthurDrive-App-1.4.0.dmg",
+    "version": "2.0.0",
+    "url": "https://github.com/beethoreven/arthur-drive-app/releases/download/v2.0.0/ArthurDrive-App-2.0.0.dmg",
     "min": "0.4.0",
-    "sha256": "852edd0b12a1693a53972f78244ac3ca9a7a463e4e4e9d5171666cfb81e5bc87"
+    "sha256": "c57a3b5d55a2fbde6a9c820b03e3522c26b6c4c1bd7c400f138f22bb29462d2c"
   }
 }
