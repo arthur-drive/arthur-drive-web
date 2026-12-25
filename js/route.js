@@ -6,7 +6,7 @@
 //                                打開後網址列換成 #item=；舊的分享網址（#space=s12）照舊打得開
 // 連結的隨機碼只放在 # 後面：瀏覽器不會把 # 後面送給 GitHub，也不會放進 Referer。
 
-import { splitPath } from "./format.js?v=2.0.0";
+import { splitPath } from "./format.js?v=2.1.0";
 
 /**
  * 網址代號的格式（服務發的 16 位元組隨機碼，base64url 22 個字）。格式不對的一律當成找不到、不送出：
