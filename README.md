@@ -43,7 +43,7 @@ https://<host 的名稱>.<tailnet>.ts.net（Tailscale Funnel）─▶ 阿舍雲�
 
 ### 登入：Google 的憑證只用一次，之後用阿舍雲自己發的登入憑證
 
-- Google 的登入元件給的憑證（ID token）約一小時就過期，不能拿來當長期的通行證。網頁拿到它之後立刻送到 `POST /web/v1/auth/login` 換成阿舍雲自己發的登入憑證，之後每個請求都帶這個。服務那邊只在登入當下驗一次 Google 的憑證；登入憑證閒置 90 天才過期，平常使用中不會被登出。
+- Google 的登入元件給的憑證（ID token）約一小時就過期，不能拿來當長期的通行證。網頁拿到它之後立刻送到 `POST /web/v1/auth/login` 換成阿舍雲自己發的登入憑證，之後每個請求都帶這個。服務那邊只在登入當下驗一次 Google 的憑證；登入憑證閒置 90 天過期，最長 180 天：平常大約半年重新登入一次，到期時剛才的動作會在重新登入後接著完成。
 - 登入憑證存在 `localStorage`（鍵名 `arthurDrive.session`）：重新整理、開新分頁都還是登入的，只有按「登出」才清掉。登出時也通知服務作廢這個憑證。
 - 所有請求走同一個包裝：遇到 401（登入失效）就請你重新登入一次，成功後自動重送同一個請求；同時有好幾個請求遇到 401 也只跳一次登入。不做定時的靜默更新。
 - 畫面上的鎖只是外觀，真正的關卡在服務：每個請求服務都現查權限，收回分享後對方的下一個請求就被拒絕。
@@ -248,7 +248,7 @@ https://<host name>.<tailnet>.ts.net (Tailscale Funnel) ─▶ the arthur-drive 
 
 ### Sign-in: Google's credential is used once, then arthur-drive's own session token
 
-- The credential (ID token) from Google's sign-in component expires in about an hour and cannot serve as a long-term pass. As soon as the web app gets it, it exchanges it at `POST /web/v1/auth/login` for a session token issued by arthur-drive, and every later request carries that. The service verifies Google's credential only at sign-in; the session token expires only after 90 days unused, so you are never signed out mid-use.
+- The credential (ID token) from Google's sign-in component expires in about an hour and cannot serve as a long-term pass. As soon as the web app gets it, it exchanges it at `POST /web/v1/auth/login` for a session token issued by arthur-drive, and every later request carries that. The service verifies Google's credential only at sign-in; the session token expires after 90 days unused and after 180 days at the latest, so in normal use you sign in again about twice a year, and whatever you were doing continues after that.
 - The session token is kept in `localStorage` (key `arthurDrive.session`): reloading or opening a new tab keeps you signed in, and only "Sign out" clears it. Signing out also tells the service to revoke the token.
 - Every request goes through one wrapper: on a 401 (session no longer valid) it asks you to sign in again once and then resends the same request automatically; several requests hitting 401 together still produce only one sign-in prompt. There is no periodic silent refresh.
 - The lock on screen is cosmetic; the real gate is the service, which checks permissions on every request, so a revoked share fails on the other person's very next request.
