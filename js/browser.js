@@ -180,7 +180,7 @@ export async function open(space, path, { quiet = false } = {}) {
     listing = await api.request("GET", api.spaceUrl(space, "entries", path));
   } catch (error) {
     if (generation !== loadGeneration) return;
-    showLoadError(error, space, path, quiet && sameLocation);
+    showLoadError(error, space, path, { quiet, listed: Boolean(sameLocation && view.listing) });
     return;
   }
   // 慢的回應不能蓋掉之後才打開的位置（使用者可能已經點進別的資料夾了）。
@@ -227,11 +227,13 @@ function showLoading(space, path) {
   );
 }
 
-function showLoadError(error, space, path, keepList) {
+/** quiet：背景的重新整理；listed：畫面上正顯示著這個位置的清單。 */
+function showLoadError(error, space, path, { quiet, listed }) {
   if (error instanceof api.OfflineError) {
-    // 頂端的橫幅負責說明與重試，連回來時重新整理這個位置；清單的地方只寫一句話。
+    // 頂端的橫幅負責說明與重試，連回來時重新整理這個位置。已經顯示著的清單留著（自己按重新整理也一樣）；
+    // 還沒有清單的話，那裡只寫一句話。
     ctx.onOffline(false);
-    if (keepList) return;
+    if (listed) return;
   } else if (error instanceof api.ApiError && (error.status === 401 || error.code === "link_invalid")) {
     ctx.reboot();
     return;
@@ -240,7 +242,7 @@ function showLoadError(error, space, path, keepList) {
     ctx.reboot(); // 分享可能剛被收回：重新拿一次能看的項目
     return;
   }
-  if (keepList) {
+  if (quiet && listed) {
     toast(`重新整理失敗：${api.describeError(error)}`, { kind: "error" });
     return;
   }
@@ -1258,7 +1260,7 @@ async function downloadArchive(space, base, names, zipName, started = () => {}) 
     const ticket = await api.request("POST", `/web/v1/archives/${encodeURIComponent(id)}/ticket`);
     if (typeof ticket?.url !== "string" || !ticket.url.startsWith("/web/v1/download/")) throw new Error("阿舍雲給的下載連結格式不對");
     progress.close();
-    startDownload(ticket.url, zipName);
+    startDownload(ticket.url, ticket.name || zipName); // 檔名由服務決定；舊的服務沒有給，才用這裡算的
   } catch (error) {
     progress.close();
     if (error instanceof api.ApiError && error.code === "archive_too_large") {

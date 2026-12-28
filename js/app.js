@@ -409,10 +409,26 @@ async function reauthenticate() {
   if (before && session.email !== before) {
     // 換成另一個帳號：能看的東西不一樣，整個重新開始。原本那個請求不用新帳號重送（不然會用另一個人的身分寫進去）。
     uploads.forgetFinished();
-    setTimeout(boot, 0);
+    setTimeout(() => {
+      hideScreen();
+      boot();
+    }, 0);
     throw new api.IdentityChanged();
   }
   return session;
+}
+
+/**
+ * 登出、換人：先把畫面收起來。連不到服務時 boot 換不掉畫面（只在頂端加橫幅），不先收的話，
+ * 原本的檔名和帳號會一直留在畫面上，看起來像沒有登出。
+ */
+function hideScreen() {
+  state.me = null;
+  state.link = null;
+  state.spaces = [];
+  state.shown = false;
+  browser.forget();
+  renderAccount();
 }
 
 async function signOut(event, { everywhere = false } = {}) {
@@ -441,15 +457,15 @@ async function signOut(event, { everywhere = false } = {}) {
   // 先取消上傳：不然還在排隊的檔案會用作廢的憑證送出，被回 401 後又跳出重新登入。
   uploads.forgetFinished({ cancelActive: true });
   if (!everywhere) auth.signOut();
-  state.me = null;
-  state.spaces = [];
-  browser.forget();
+  hideScreen();
   boot();
 }
 
 // 別的分頁登入、登出了：跟著重新開始（只在用 Google 登入時；看公開連結的分頁不受影響）。
 window.addEventListener("storage", (event) => {
-  if (event.key === SESSION_KEY && state.mode !== "link") boot();
+  if (event.key !== SESSION_KEY || state.mode === "link") return;
+  if (auth.storedSession()?.email !== state.me?.email) hideScreen();
+  boot();
 });
 
 // ---------------------------------------------------------------- 頂端的帳號
